@@ -467,14 +467,14 @@ function runCurrentStepSupervisor(){
             setStep('STEP3_MEDIA_JOIN');
             if(!activeCall){_stepEnteredAt=now;initiateSingleCall();return}
             if(ice==='failed'||ice==='closed'){if(now-_stepEnteredAt>=2000){_stepEnteredAt=now;_step3AttemptCount++;var st=activeCall;activeCall=null;try{st.close()}catch(e){}initiateSingleCall()}return}
-            if(ice==='disconnected'){if(!_disconnectedSince)_disconnectedSince=now;if(now-_disconnectedSince>=2000){_disconnectedSince=now;var sd=activeCall;activeCall=null;try{sd.close()}catch(e){}initiateSingleCall()}return}
-            var waitLimit=_step3AttemptCount===0?4000:6000;
+            if(ice==='disconnected'){if(!_disconnectedSince)_disconnectedSince=now;if(now-_disconnectedSince>=10000){_disconnectedSince=now;var sd=activeCall;activeCall=null;try{sd.close()}catch(e){}initiateSingleCall()}return}
+            var waitLimit=_step3AttemptCount===0?15000:20000;
             if((ice==='new'||ice==='checking')&&(now-_stepEnteredAt>=waitLimit)){_stepEnteredAt=now;_step3AttemptCount++;var sc=activeCall;activeCall=null;try{sc.close()}catch(e){}initiateSingleCall()}
         }
     }else if(role==='receiver'&&isCallAcceptedByMe){
         var rpc=activeCall&&activeCall.peerConnection,rice=rpc?rpc.iceConnectionState:'none';
         if(rice==='connected'||rice==='completed'){setStep('STEP4_CONNECTED');_disconnectedSince=0}
-        else if(rice==='failed'||(rice==='disconnected'&&_disconnectedSince&&(now-_disconnectedSince>=2000))){setStep('STEP3_MEDIA_JOIN');var rs=activeCall;activeCall=null;_gotRemoteStream=false;_disconnectedSince=0;if(rs)try{rs.close()}catch(e){}sendDataSafe({type:'CALL_ACCEPTED'})}
+        else if(rice==='failed'||(rice==='disconnected'&&_disconnectedSince&&(now-_disconnectedSince>=10000))){setStep('STEP3_MEDIA_JOIN');var rs=activeCall;activeCall=null;_gotRemoteStream=false;_disconnectedSince=0;if(rs)try{rs.close()}catch(e){}sendDataSafe({type:'CALL_ACCEPTED'})}
     }
 
     if(isCallConnected()){
