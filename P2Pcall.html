@@ -116,6 +116,10 @@ html,body{height:100%;margin:0;padding:0;overflow:hidden;background:#0f111a;back
             <svg viewBox="0 0 24 24"><path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/></svg>
             <span>Video</span>
         </button>
+        <button id="flip-btn" class="ctrl-btn" onclick="flipCamera()" style="display:none;" aria-label="Flip camera">
+            <svg viewBox="0 0 24 24"><path d="M12 6V3L8 7l4 4V8c2.21 0 4 1.79 4 4 0 .73-.2 1.41-.54 2h2.24c.19-.63.3-1.3.3-2 0-3.31-2.69-6-6-6zm-4 6c0-.73.2-1.41.54-2H6.3c-.19.63-.3 1.3-.3 2 0 3.31 2.69 6 6 6v3l4-4-4-4v3c-2.21 0-4-1.79-4-4z"/></svg>
+            <span>Flip</span>
+        </button>
         <button id="saver-btn" class="ctrl-btn q-sd" onclick="openQualityMenu()">
             <span class="icon" style="font-size:17px;line-height:20px;">📶</span>
             <span id="saver-text">Auto SD</span>
@@ -195,7 +199,7 @@ function strContains(str,sub){return String(str||'').indexOf(sub)!==-1}
 function parseQueryParams(searchStr){var res={},q=String(searchStr||'').replace(/^\?/,'');if(!q)return res;var parts=q.split('&');function safeDecode(v){try{return decodeURIComponent(String(v||'').replace(/\+/g,' '))}catch(e){return String(v||'')}}for(var i=0;i<parts.length;i++){var pair=parts[i].split('='),key=safeDecode(pair[0]).trim().toLowerCase(),val=safeDecode(pair.slice(1).join('='));if(key)res[key]=val}return res}
 
 var UA=navigator.userAgent||'',androidMatch=UA.match(/Android\s+(\d+)/i),chromeMatch=UA.match(/Chrome\/(\d+)/i),androidVer=androidMatch?parseInt(androidMatch[1],10):0,chromeVer=chromeMatch?parseInt(chromeMatch[1],10):0;
-var isLegacyDevice=(androidVer>0&&androidVer<=11)||(chromeVer>0&&chromeVer<110)||!('wakeLock' in navigator);
+var isLegacyDevice=(androidVer>0&&androidVer<=10)||(chromeVer>0&&chromeVer<90);
 
 if(!navigator.mediaDevices)navigator.mediaDevices={};
 if(!navigator.mediaDevices.getUserMedia){var legacyGetUM=navigator.getUserMedia||navigator.webkitGetUserMedia||navigator.mozGetUserMedia||navigator.msGetUserMedia;if(legacyGetUM)navigator.mediaDevices.getUserMedia=function(c){return new Promise(function(res,rej){legacyGetUM.call(navigator,c,res,rej)})}}
@@ -328,7 +332,7 @@ var _iceReadyPromise=createMandatoryTurnIcePromise();
 var currentStep='STEP1_PREWARM',_stepEnteredAt=Date.now(),_step3AttemptCount=0,_receiverHasAccepted=false;
 function setStep(s){if(currentStep!==s){currentStep=s;_stepEnteredAt=Date.now()}}
 
-var peer=null,activeCall=null,localStream=null,dataConn=null,currentMicId=null,_micFallbackActive=false,_micPromptInProgress=false,_mediaInitPromise=null,_cachedAudioInputs=[],_devicesLoadedOnce=false,_appStarting=false,_peerReady=false,_callEverConnected=false,_gotRemoteStream=false,_mediaReadyDone=false,_hasRealCameraStream=false,_ncBusy=false,_callSeq=0,_disconnectedSince=0,_stepLoopTimer=null,_audioPlayTimer=null,_statsTimer=null,_prevInBytes=0,_hasInboundAudioFlow=false,isMuted=false,isVideoOff=false,callEnded=false,noiseMode='off',qualityMode=(P.quality&&QUALITY_PRESETS[P.quality])?P.quality:(callType==='video'?'sd':'ultra'),_modeUpdatedAt=0,_noiseModeManuallySelected=false,_unsupportedNoiseModes={enc:false,nc:false,off:false,raw:false},callTimerInterval=null,callSeconds=0,lastTap=0,_bgWorker=null,_bgFallbackTimer=null,_unlockCtx=null,_callNotificationSW=null;
+var peer=null,activeCall=null,localStream=null,dataConn=null,currentMicId=null,_micFallbackActive=false,_micPromptInProgress=false,_mediaInitPromise=null,_cachedAudioInputs=[],_devicesLoadedOnce=false,_appStarting=false,_peerReady=false,_callEverConnected=false,_gotRemoteStream=false,_mediaReadyDone=false,_hasRealCameraStream=false,_ncBusy=false,_callSeq=0,_disconnectedSince=0,_stepLoopTimer=null,_audioPlayTimer=null,_statsTimer=null,_prevInBytes=0,_hasInboundAudioFlow=false,isMuted=false,isVideoOff=false,callEnded=false,noiseMode='off',qualityMode=(P.quality&&QUALITY_PRESETS[P.quality])?P.quality:(callType==='video'?'sd':'ultra'),_modeUpdatedAt=0,_noiseModeManuallySelected=false,_unsupportedNoiseModes={enc:false,nc:false,off:false,raw:false},callTimerInterval=null,callSeconds=0,lastTap=0,_bgWorker=null,_bgFallbackTimer=null,_unlockCtx=null,_callNotificationSW=null,_cameraFacing='user',_cameraSwitchBusy=false,_adaptiveVideoLevel=1,_lastAdaptiveAt=0;
 
 function $(id){return document.getElementById(id)}
 var remoteVideo=$('remote-video'),localVideo=$('local-video'),remoteAudio=$('remote-audio'),statusText=$('call-status'),lockOverlay=$('lock-overlay');
@@ -353,14 +357,40 @@ remoteAudio.addEventListener('pause',function(){if(!callEnded&&hasAttachedStream
 remoteVideo.addEventListener('pause',function(){if(!callEnded&&hasAttachedStream(remoteVideo))setTimeout(forcePlay,50)});
 
 function applyCallView(){
-    if(callType==='video'){$('audio-view').style.display='none';$('video-view').style.display='block';$('vid-btn').style.display='flex'}
-    else{$('audio-view').style.display='flex';$('video-view').style.display='none';$('vid-btn').style.display='none'}
+    if(callType==='video'){$('audio-view').style.display='none';$('video-view').style.display='block';$('vid-btn').style.display='flex';$('flip-btn').style.display='flex'}
+    else{$('audio-view').style.display='flex';$('video-view').style.display='none';$('vid-btn').style.display='none';$('flip-btn').style.display='none'}
 }
 applyCallView();
 function updateUI(){$('peer-name').innerText=peerName;$('audio-avatar').innerText=peerName!=='Connecting...'?peerName.charAt(0):'?';updateMediaSessionMetadata()}
 updateUI();
 
 function isPrivateLanAddress(ip){if(!ip)return false;var c=String(ip).trim().toLowerCase();return/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(c)||/\.local$/.test(c)||/^(fe80:|fc[0-9a-f]{2}:|fd[0-9a-f]{2}:)/.test(c)}
+function adaptVideoToNetwork(stats){
+    if(callType!=='video'||!activeCall||!activeCall.peerConnection||Date.now()-_lastAdaptiveAt<3500)return;
+    var pc=activeCall.peerConnection,senders=pc.getSenders?pc.getSenders():[],videoSender=null;
+    for(var i=0;i<senders.length;i++)if(senders[i].track&&senders[i].track.kind==='video'){videoSender=senders[i];break}
+    if(!videoSender||!videoSender.getParameters||!videoSender.setParameters)return;
+    var pair=null,loss=0,packets=0,rtt=0,available=0;
+    try{stats.forEach(function(r){
+        if(r.type==='candidate-pair'&&r.state==='succeeded'&&(r.nominated||!pair))pair=r;
+        if(r.type==='outbound-rtp'&&(r.kind==='video'||r.mediaType==='video')){packets+=r.packetsSent||0;loss+=r.packetsLost||0}
+    })}catch(e){}
+    if(pair){rtt=pair.currentRoundTripTime||0;available=pair.availableOutgoingBitrate||0}
+    var lossRate=(packets+loss)>0?loss/(packets+loss):0,level=_adaptiveVideoLevel;
+    if((available>0&&available<300000)||rtt>0.45||lossRate>0.08)level=0;
+    else if((available>0&&available<650000)||rtt>0.28||lossRate>0.04)level=1;
+    else if(available>1200000&&rtt<0.18&&lossRate<0.02)level=2;
+    else if(available>700000&&rtt<0.25&&lossRate<0.03)level=Math.max(level,1);
+    if(level===_adaptiveVideoLevel)return;
+    _adaptiveVideoLevel=level;_lastAdaptiveAt=Date.now();
+    try{
+        var p=videoSender.getParameters();if(!p.encodings||!p.encodings.length)p.encodings=[{}];
+        p.encodings[0].maxBitrate=level===0?100000:(level===1?300000:Math.min((QUALITY_PRESETS[qualityMode]||QUALITY_PRESETS.sd).videoBitrate,900000));
+        p.encodings[0].maxFramerate=level===0?10:(level===1?15:24);
+        if('scaleResolutionDownBy' in p.encodings[0])p.encodings[0].scaleResolutionDownBy=level===0?2.5:(level===1?1.7:1.0);
+        var changed=videoSender.setParameters(p);if(changed&&changed.catch)changed.catch(function(){});
+    }catch(e){}
+}
 function startStatsTelemetry(){
     if(_statsTimer)clearInterval(_statsTimer);
     _prevInBytes=0;_hasInboundAudioFlow=false;
@@ -370,6 +400,7 @@ function startStatsTelemetry(){
         var pc=activeCall.peerConnection;if(!isCallConnected()||typeof pc.getStats!=='function')return;
         try{
             pc.getStats().then(function(stats){
+                adaptVideoToNetwork(stats);
                 var inBytes=0,selectedPair=null,candidates={};
                 stats.forEach(function(r){
                     if(r.type==='inbound-rtp'&&(r.kind==='audio'||r.mediaType==='audio'))inBytes=r.bytesReceived||0;
@@ -613,9 +644,10 @@ function finalizeLocalStream(){
     }
     _hasRealCameraStream=hasLiveCam;
     if(callType==='video'&&vt.length>0){
+        try{var fs=vt[0].getSettings?vt[0].getSettings():{};if(fs.facingMode)_cameraFacing=fs.facingMode}catch(e){}
         applyCallView();
         attachStreamToElement(localVideo,localStream);
-        localVideo.muted=true;
+        setLocalPreviewMirror(_cameraFacing);localVideo.muted=true;
         var lp=localVideo.play();if(lp&&lp.catch)lp.catch(function(){});
     }
     if(hasLiveMic||hasLiveCam)_mediaReadyDone=true;
@@ -884,6 +916,51 @@ function toggleMic(){
     var b=$('mic-btn');if(isMuted)b.classList.add('active');else b.classList.remove('active');b.querySelector('span').innerText=isMuted?'Unmute':'Mute'
 }
 function toggleVideo(){if(callType!=='video')return;isVideoOff=!isVideoOff;if(localStream){var t=localStream.getVideoTracks();for(var i=0;i<t.length;i++)t[i].enabled=!isVideoOff}var b=$('vid-btn');if(isVideoOff)b.classList.add('active');else b.classList.remove('active');b.querySelector('span').innerText=isVideoOff?'Cam Off':'Video'}
+function setLocalPreviewMirror(facing){localVideo.style.transform=(facing==='environment')?'none':'scaleX(-1)';localVideo.style.webkitTransform=(facing==='environment')?'none':'scaleX(-1)'}
+function flipCamera(){
+    if(callEnded||callType!=='video'||_cameraSwitchBusy||!localStream)return;
+    var oldTracks=localStream.getVideoTracks?localStream.getVideoTracks():[];
+    if(!oldTracks.length){setStatusMessage('Camera unavailable','warn');return}
+    _cameraSwitchBusy=true;
+    var nextFacing=_cameraFacing==='environment'?'user':'environment';
+    var q=QUALITY_PRESETS[qualityMode]||QUALITY_PRESETS.sd;
+    var videoC=isLegacyDevice?true:{facingMode:{ideal:nextFacing},width:{ideal:q.width},height:{ideal:q.height},frameRate:{ideal:q.fps}};
+    var req;
+    try{req=navigator.mediaDevices.getUserMedia({audio:false,video:videoC})}catch(e){req=Promise.reject(e)}
+    Promise.resolve(req).then(function(camStream){
+        var nextTracks=camStream.getVideoTracks?camStream.getVideoTracks():[],nextTrack=nextTracks[0];
+        if(!nextTrack)throw new Error('No camera track');
+        var actual=nextTrack.getSettings?nextTrack.getSettings():{};
+        var newFacing=actual.facingMode||nextFacing;
+        var pc=activeCall&&activeCall.peerConnection,sender=null;
+        if(pc&&typeof pc.getSenders==='function'){
+            var senders=pc.getSenders();
+            for(var i=0;i<senders.length;i++)if(senders[i].track&&senders[i].track.kind==='video'){sender=senders[i];break}
+        }
+        var replace;
+        if(sender&&typeof sender.replaceTrack==='function')replace=sender.replaceTrack(nextTrack);
+        else if(pc&&typeof pc.addTrack==='function')replace=Promise.resolve();
+        else if(pc&&typeof pc.removeStream==='function'&&typeof pc.addStream==='function')replace=Promise.resolve();
+        else throw new Error('Camera replacement unsupported');
+        return Promise.resolve(replace).then(function(){
+            var canReplace=!!(sender&&typeof sender.replaceTrack==='function');
+            if(!canReplace&&sender&&pc&&typeof pc.removeTrack==='function')try{pc.removeTrack(sender)}catch(e){}
+            for(var j=0;j<oldTracks.length;j++){try{localStream.removeTrack(oldTracks[j]);oldTracks[j].stop()}catch(e){}}
+            localStream.addTrack(nextTrack);
+            if(!canReplace&&pc&&typeof pc.addTrack==='function')try{pc.addTrack(nextTrack,localStream)}catch(e){}
+            else if(!canReplace&&pc&&typeof pc.addStream==='function'&&typeof pc.removeStream==='function')try{pc.removeStream(localStream);pc.addStream(localStream)}catch(e){}
+            nextTrack.enabled=!isVideoOff;
+            _cameraFacing=newFacing;
+            attachStreamToElement(localVideo,localStream);
+            localVideo.muted=true;setLocalPreviewMirror(_cameraFacing);
+            var play=localVideo.play();if(play&&play.catch)play.catch(function(){});
+            if(pc)applyVideoBitrate(pc);
+        }).catch(function(err){try{camStream.getTracks().forEach(function(t){t.stop()})}catch(e){}throw err});
+    }).catch(function(){
+        setStatusMessage('Camera switch unavailable','warn');
+        setTimeout(function(){if(!callEnded)setStatusMessage(_callEverConnected?padTwo(Math.floor(callSeconds/60))+':'+padTwo(callSeconds%60):'Connected','')},1800);
+    }).then(function(){_cameraSwitchBusy=false},function(){_cameraSwitchBusy=false});
+}
 function returnToOriginalChat(){
     try{if(window.opener&&!window.opener.closed)window.opener.postMessage({type:'CALL_ENDED',roomId:roomId},'*')}catch(e){}
     try{if(window.parent&&window.parent!==window)window.parent.postMessage({type:'CALL_ENDED',roomId:roomId},'*')}catch(e){}
