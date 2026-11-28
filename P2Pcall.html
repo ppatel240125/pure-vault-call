@@ -670,42 +670,76 @@ function adoptAudioCapture(s){
 
 function initMedia(){
     if(localStream&&!_micFallbackActive){
-        var curAt=localStream.getAudioTracks();
+        var curAt=localStream.getAudioTracks?localStream.getAudioTracks():[];
+        var curVt=localStream.getVideoTracks?localStream.getVideoTracks():[];
         for(var k=0;k<curAt.length;k++)curAt[k].enabled=!isMuted;
-        return Promise.resolve(true);
+        if(callType!=='video'||curVt.some(function(t){return t.readyState==='live'}))return Promise.resolve(true);
     }
     if(_mediaInitPromise)return _mediaInitPromise;
     if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
-        localStream=createSilentFallbackStream();
-        return Promise.resolve(true);
+        var noCam=new Error('Camera access unavailable. Open this call page over HTTPS and allow Camera permission.');
+        noCam.name='NotSupportedError';
+        setStatusMessage('Camera requires HTTPS + browser permission','err');
+        if(callType!=='video'&&!localStream)localStream=createSilentFallbackStream();
+        return Promise.reject(noCam);
     }
 
     var q=QUALITY_PRESETS[qualityMode]||QUALITY_PRESETS.sd;
     var p;
     if(callType==='video'){
-        var vc=isLegacyDevice?true:{facingMode:'user',width:{ideal:q.width},height:{ideal:q.height},frameRate:{ideal:q.fps}};
+        var vc=isLegacyDevice?true:{facingMode:{ideal:'user'},width:{ideal:q.width},height:{ideal:q.height},frameRate:{ideal:q.fps}};
         applyCallView();
-        p=acquireBestSupportedAudio(vc).then(function(s){return adoptAudioCapture(s)}).catch(function(){
-            return acquireBestSupportedAudio(true).then(function(vs){return adoptAudioCapture(vs)}).catch(function(){
-            return getUserMediaWithTimeout({audio:true,video:true},15000).then(function(bs){noiseMode='off';updateNoiseUI();return adoptAudioCapture(bs)}).catch(function(){
-            return acquireBestSupportedAudio(false).then(function(as){callType='audio';applyCallView();return adoptAudioCapture(as)}).catch(function(){
-                callType='audio';applyCallView();if(!localStream)localStream=createSilentFallbackStream();return finalizeLocalStream();
-            });
-            });
+        setStatusMessage('Starting camera…','warn');
+        /* First request audio and video together. This avoids the previous
+           multi-pass audio-filter negotiation delaying or suppressing camera startup. */
+        p=getUserMediaWithTimeout({audio:true,video:vc},20000).then(function(s){
+            noiseMode='off';updateNoiseUI();
+            return adoptAudioCapture(s);
+        }).catch(function(firstErr){
+            /* Some Android/browser combinations reject combined constraints.
+               Acquire camera independently, then attach microphone if possible. */
+            return getUserMediaWithTimeout({audio:false,video:vc},20000).then(function(vs){
+                var videoTracks=vs.getVideoTracks?vs.getVideoTracks():[];
+                if(!videoTracks.length)throw new Error('Browser returned no camera track');
+                return acquireBestSupportedAudio(false).then(function(as){
+                    var tracks=videoTracks.concat(as.getAudioTracks?as.getAudioTracks():[]);
+                    localStream=new MediaStream(tracks);
+                    _micFallbackActive=false;
+                    try{vs.getTracks().forEach(function(t){if(tracks.indexOf(t)<0)t.stop()})}catch(e){}
+                    try{as.getTracks().forEach(function(t){if(tracks.indexOf(t)<0)t.stop()})}catch(e){}
+                    return finalizeLocalStream();
+                }).catch(function(){
+                    localStream=new MediaStream(videoTracks);
+                    _micFallbackActive=false;
+                    return finalizeLocalStream();
+                });
+            }).catch(function(cameraErr){
+                var why=(cameraErr&&cameraErr.name==='NotAllowedError')?'Camera permission denied':
+                    (cameraErr&&cameraErr.name==='NotFoundError')?'No camera found':
+                    (cameraErr&&cameraErr.name==='NotReadableError')?'Camera is busy in another app':
+                    (cameraErr&&cameraErr.name==='SecurityError')?'Camera requires HTTPS / secure page':
+                    'Camera could not start ('+((cameraErr&&cameraErr.name)||'unknown error')+')';
+                setStatusMessage(why,'err');
+                return acquireBestSupportedAudio(false).then(function(as){
+                    callType='audio';applyCallView();
+                    return adoptAudioCapture(as);
+                }).catch(function(){
+                    if(!localStream)localStream=createSilentFallbackStream();
+                    return finalizeLocalStream();
+                });
             });
         });
     }else{
         p=acquireBestSupportedAudio(false).then(function(s){return adoptAudioCapture(s)}).catch(function(){
-            return getUserMediaWithTimeout({audio:true,video:false},10000).then(function(bs){noiseMode='off';updateNoiseUI();return adoptAudioCapture(bs)}).catch(function(){
+            return getUserMediaWithTimeout({audio:true,video:false},15000).then(function(bs){noiseMode='off';updateNoiseUI();return adoptAudioCapture(bs)}).catch(function(){
                 if(!localStream)localStream=createSilentFallbackStream();return finalizeLocalStream();
             });
         });
     }
 
-    _mediaInitPromise=p.then(function(res){_mediaInitPromise=null;return res},function(err){_mediaInitPromise=null;throw err});
+    _mediaInitPromise=p.then(function(res){_mediaInitPromise=null;return res},function(err){_mediaInitPromise=null;setStatusMessage((err&&err.message)||'Camera or microphone could not start','err');throw err});
     return _mediaInitPromise;
 }
-
 function sendDataSafe(p){if(dataConn&&dataConn.open){try{dataConn.send(p);return true}catch(e){}}return false}
 function syncQualityFromRemote(m,ts){if(!m||!QUALITY_PRESETS[m])return;var t=Number(ts)||0;if(t&&t<_modeUpdatedAt)return;if(t)_modeUpdatedAt=t;if(qualityMode!==m){qualityMode=m;applyQualityMode()}}
 function openDataChannelBothSides(){if(callEnded||!peer||peer.destroyed||!_peerReady)return;if(dataConn&&dataConn.open)return;if(dataConn&&dataConn.peerConnection&&dataConn.peerConnection.iceConnectionState==='checking')return;try{var c=peer.connect(remotePeerId);if(c){dataConn=c;setupDataConn(c)}}catch(e){}}
