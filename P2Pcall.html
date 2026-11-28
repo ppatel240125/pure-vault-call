@@ -116,9 +116,9 @@ html,body{height:100%;margin:0;padding:0;overflow:hidden;background:#0f111a;back
             <svg viewBox="0 0 24 24"><path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/></svg>
             <span>Video</span>
         </button>
-        <button id="saver-btn" class="ctrl-btn q-sd" onclick="openQualityMenu()">
-            <span class="icon" style="font-size:17px;line-height:20px;">📶</span>
-            <span id="saver-text">Auto SD</span>
+        <button id="saver-btn" class="ctrl-btn q-ultra" onclick="openQualityMenu()">
+            <span class="icon" style="font-size:17px;line-height:20px;">🪶</span>
+            <span id="saver-text">Ultra Save</span>
         </button>
         <button class="ctrl-btn" onclick="openDevices()">
             <svg viewBox="0 0 24 24"><path d="M19.14,12.94c0.04-0.3,0.06-0.61,0.06-0.94c0-0.32-0.02-0.64-0.06-0.94l2.03-1.58c0.18-0.14,0.23-0.41,0.12-0.61 l-1.92-3.32c-0.12-0.22-0.37-0.29-0.59-0.22l-2.39,0.96c-0.5-0.38-1.03-0.7-1.62-0.94L14.4,2.81c-0.04-0.24-0.24-0.41-0.48-0.41 h-3.84c-0.24,0-0.43,0.17-0.47,0.41L9.25,5.35C8.66,5.59,8.12,5.92,7.63,6.29L5.24,5.33c-0.22-0.08-0.47,0-0.59,0.22L2.73,8.87 C2.62,9.08,2.66,9.34,2.86,9.48l2.03,1.58C4.84,11.36,4.8,11.69,4.8,12s0.02,0.64,0.06,0.94l-2.03,1.58 c-0.18,0.14-0.23,0.41-0.12,0.61l1.92,3.32c0.12,0.22,0.37,0.29,0.59,0.22l2.39-0.96c0.5,0.38,1.03,0.7,1.62,0.94l0.36,2.54 c0.05,0.24,0.24,0.41,0.48,0.41h3.84c0.24,0,0.44-0.17,0.47-0.41l0.36-2.54c0.59-0.24,1.13-0.56,1.62-0.94l2.39,0.96 c0.22,0.08,0.47,0,0.59-0.22l1.92-3.32c0.12-0.22,0.07-0.49-0.12-0.61L19.14,12.94z M12,15.6c-1.98,0-3.6-1.62-3.6-3.6 s1.62-3.6,3.6-3.6s3.6,1.62,3.6,3.6S13.98,15.6,12,15.6z"/></svg>
@@ -161,11 +161,11 @@ html,body{height:100%;margin:0;padding:0;overflow:hidden;background:#0f111a;back
         <div class="sheet-header">Call Quality & Data Mode</div>
         <div class="sheet-sub">Applies automatically to both phones</div>
         <div class="device-list" id="quality-list-container">
-            <div class="device-item" data-qmode="ultra" onclick="selectQualityMode('ultra')">
+            <div class="device-item active" data-qmode="ultra" onclick="selectQualityMode('ultra')">
                 <div class="q-item-info"><div class="q-item-title">🪶 Ultra Saving <span class="q-badge">10–12 kbps</span></div><div class="q-item-desc">Maximum data saving (~5 MB/hr) • Weak network</div></div>
                 <svg class="check-icon" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
             </div>
-            <div class="device-item active" data-qmode="sd" onclick="selectQualityMode('sd')">
+            <div class="device-item" data-qmode="sd" onclick="selectQualityMode('sd')">
                 <div class="q-item-info"><div class="q-item-title">📶 Auto SD <span class="q-badge">14–16 kbps</span></div><div class="q-item-desc">Balanced & safe for all phones (~6.8 MB/hr)</div></div>
                 <svg class="check-icon" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
             </div>
@@ -312,7 +312,7 @@ function createMandatoryTurnIcePromise(){
     }
     return new Promise(function(resolve){
         if(typeof fetch!=='function'){resolve(FAST_ICE_SERVERS);return}
-        var settled=false,timer=setTimeout(function(){if(!settled){settled=true;resolve(FAST_ICE_SERVERS)}},1300);
+        var settled=false,timer=setTimeout(function(){if(!settled){settled=true;resolve(FAST_ICE_SERVERS)}},1200);
         try{
             fetch('https://turn.fastrtc.org/credentials',{method:'GET',cache:'no-store',headers:{Authorization:'Bearer '+HF_TOKEN,Accept:'application/json'}})
             .then(function(r){return r.ok?r.json():null})
@@ -334,7 +334,7 @@ var _iceReadyPromise=createMandatoryTurnIcePromise();
 var currentStep='STEP1_PREWARM',_stepEnteredAt=Date.now(),_step3AttemptCount=0,_receiverHasAccepted=false;
 function setStep(s){if(currentStep!==s){currentStep=s;_stepEnteredAt=Date.now()}}
 
-var peer=null,activeCall=null,localStream=null,dataConn=null,currentMicId=null,_micFallbackActive=false,_micPromptInProgress=false,_mediaInitPromise=null,_cachedAudioInputs=[],_devicesLoadedOnce=false,_appStarting=false,_peerReady=false,_callEverConnected=false,_gotRemoteStream=false,_ncBusy=false,_callSeq=0,_disconnectedSince=0,_stepLoopTimer=null,_audioPlayTimer=null,_statsTimer=null,_prevInBytes=0,_hasInboundAudioFlow=false,isMuted=false,isVideoOff=false,callEnded=false,noiseMode='off',qualityMode='sd',_modeUpdatedAt=0,_noiseModeManuallySelected=false,_unsupportedNoiseModes={enc:false,nc:false,off:false,raw:false},callTimerInterval=null,callSeconds=0,lastTap=0,_bgWorker=null,_bgFallbackTimer=null,_unlockCtx=null,_callNotificationSW=null;
+var peer=null,activeCall=null,localStream=null,dataConn=null,currentMicId=null,_micFallbackActive=false,_micPromptInProgress=false,_mediaInitPromise=null,_cachedAudioInputs=[],_devicesLoadedOnce=false,_appStarting=false,_peerReady=false,_callEverConnected=false,_gotRemoteStream=false,_ncBusy=false,_callSeq=0,_disconnectedSince=0,_stepLoopTimer=null,_audioPlayTimer=null,_statsTimer=null,_prevInBytes=0,_hasInboundAudioFlow=false,isMuted=false,isVideoOff=false,callEnded=false,noiseMode='off',qualityMode=(P.quality&&QUALITY_PRESETS[P.quality])?P.quality:'ultra',_modeUpdatedAt=0,_noiseModeManuallySelected=false,_unsupportedNoiseModes={enc:false,nc:false,off:false,raw:false},callTimerInterval=null,callSeconds=0,lastTap=0,_bgWorker=null,_bgFallbackTimer=null,_unlockCtx=null,_callNotificationSW=null;
 
 function $(id){return document.getElementById(id)}
 var remoteVideo=$('remote-video'),localVideo=$('local-video'),remoteAudio=$('remote-audio'),statusText=$('call-status'),lockOverlay=$('lock-overlay');
@@ -421,10 +421,10 @@ function runCurrentStepSupervisor(){
     if(peer.disconnected){setStep('STEP1_PREWARM');if(now-_stepEnteredAt>=2000){_stepEnteredAt=now;try{peer.reconnect()}catch(e){}}return}
     if(!peer.open)return;_peerReady=true;
 
-    if(!dataConn||!dataConn.open){if(now-_stepEnteredAt>=700){_stepEnteredAt=now;openDataChannelBothSides()}}
+    if(!dataConn||!dataConn.open){if(now-_stepEnteredAt>=2000){_stepEnteredAt=now;openDataChannelBothSides()}}
     if(role==='receiver'){
         if(!isCallAcceptedByMe){setStep('STEP2_WAIT_ACCEPT');return}
-        if(!isCallConnected()){setStep('STEP2_WAIT_ACCEPT');if(now-_stepEnteredAt>=700){_stepEnteredAt=now;sendDataSafe({type:'CALL_ACCEPTED'})}}
+        if(!isCallConnected()){setStep('STEP2_WAIT_ACCEPT');if(now-_stepEnteredAt>=2000){_stepEnteredAt=now;sendDataSafe({type:'CALL_ACCEPTED'})}}
     }else if(!_receiverHasAccepted){
         _receiverHasAccepted=true;
     }
@@ -479,11 +479,11 @@ lockOverlay.addEventListener('click',function(e){e.preventDefault();e.stopPropag
 
 function mungeLocalSDP(sdp){
     if(!sdp)return sdp;
-    var q=QUALITY_PRESETS[qualityMode]||QUALITY_PRESETS.sd;
+    var q=QUALITY_PRESETS[qualityMode]||QUALITY_PRESETS.ultra;
     var lines=sdp.split('\r\n'),opusPt=null,inVideo=false,hasVideoB=false;
     for(var i=0;i<lines.length;i++){var m=lines[i].match(/^a=rtpmap:(\d+)\s+opus\/48000/i);if(m){opusPt=m[1];break}}
-    var vKbps=Math.max(45,Math.round((q.videoBitrate||150000)/1000));
-    var aKbps=Math.max(8,Math.round((q.audioBitrate||15000)/1000));
+    var vKbps=Math.max(45,Math.round((q.videoBitrate||75000)/1000));
+    var aKbps=Math.max(8,Math.round((q.audioBitrate||11500)/1000));
     var out=[];
     for(var j=0;j<lines.length;j++){
         var l=lines[j];
@@ -513,7 +513,7 @@ if(window.RTCPeerConnection&&RTCPeerConnection.prototype){
 }
 function applyVideoBitrate(pc){
     if(!pc||typeof pc.getSenders!=='function')return;
-    var q=QUALITY_PRESETS[qualityMode]||QUALITY_PRESETS.sd;
+    var q=QUALITY_PRESETS[qualityMode]||QUALITY_PRESETS.ultra;
     try{
         var s=pc.getSenders();
         for(var i=0;i<s.length;i++){
@@ -534,7 +534,7 @@ function applyVideoBitrate(pc){
 }
 function applyQualityMode(){
     updateSaverUI();updateMediaSessionMetadata();
-    var q=QUALITY_PRESETS[qualityMode]||QUALITY_PRESETS.sd;
+    var q=QUALITY_PRESETS[qualityMode]||QUALITY_PRESETS.ultra;
     if(callType==='video'&&localStream){
         var vt=localStream.getVideoTracks()[0];
         if(vt&&typeof vt.applyConstraints==='function'){
@@ -687,7 +687,7 @@ function initMedia(){
     var q=QUALITY_PRESETS[qualityMode]||QUALITY_PRESETS.sd;
     var p;
     if(callType==='video'){
-        var vc=isLegacyDevice?true:{facingMode:'user',width:{ideal:q.width},height:{ideal:q.height}};
+        var vc=isLegacyDevice?true:{facingMode:'user',width:{ideal:q.width},height:{ideal:q.height},frameRate:{ideal:q.fps}};
         applyCallView();
         p=acquireBestSupportedAudio(vc).then(function(s){return adoptAudioCapture(s)}).catch(function(){
             return acquireBestSupportedAudio(true).then(function(vs){return adoptAudioCapture(vs)}).catch(function(){
