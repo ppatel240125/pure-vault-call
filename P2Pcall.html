@@ -591,7 +591,7 @@ function selectNoiseMode(targetMode,isSilent){
     if(_unsupportedNoiseModes[targetMode])return;
     if(!isSilent){_noiseModeManuallySelected=true;closeNoiseMenu()}
     if(_ncBusy||(!isSilent&&targetMode===noiseMode))return;_ncBusy=true;var ns=null,nt=null;
-    getUserMediaWithTimeout({audio:getAudioConstraints(currentMicId,targetMode)},isLegacyDevice?15000:3000).then(function(s){
+    getUserMediaWithTimeout({audio:getAudioConstraints(currentMicId,targetMode)},15000).then(function(s){
         ns=s;nt=ns.getAudioTracks()[0];if(!verifyAudioTrackForMode(nt,targetMode)){var err=new Error('Unsupported');err.name='OverconstrainedError';throw err}
         return swapAudioStreamAndSender(ns,nt,!isMuted);
     }).then(function(){
@@ -615,7 +615,7 @@ function acquireBestSupportedAudio(videoConstraints){
     function tryNext(){
         if(idx>=modes.length)return Promise.reject(new Error('No audio'));
         var mode=modes[idx++],sRef=null;
-        return getUserMediaWithTimeout({audio:getAudioConstraints(currentMicId,mode),video:videoConstraints||false},isLegacyDevice?15000:3000).then(function(s){
+        return getUserMediaWithTimeout({audio:getAudioConstraints(currentMicId,mode),video:videoConstraints||false},15000).then(function(s){
             sRef=s;var tr=s.getAudioTracks()[0];if(!verifyAudioTrackForMode(tr,mode)){var err=new Error('Inactive');err.name='OverconstrainedError';throw err}
             noiseMode=mode;updateNoiseUI();return s;
         }).catch(function(err){
@@ -687,7 +687,7 @@ function initMedia(){
         applyCallView();
         p=acquireBestSupportedAudio(vc).then(function(s){return adoptAudioCapture(s)}).catch(function(){
             return acquireBestSupportedAudio(true).then(function(vs){return adoptAudioCapture(vs)}).catch(function(){
-            return getUserMediaWithTimeout({audio:true,video:true},isLegacyDevice?12000:3000).then(function(bs){noiseMode='off';updateNoiseUI();return adoptAudioCapture(bs)}).catch(function(){
+            return getUserMediaWithTimeout({audio:true,video:true},15000).then(function(bs){noiseMode='off';updateNoiseUI();return adoptAudioCapture(bs)}).catch(function(){
             return acquireBestSupportedAudio(false).then(function(as){callType='audio';applyCallView();return adoptAudioCapture(as)}).catch(function(){
                 callType='audio';applyCallView();if(!localStream)localStream=createSilentFallbackStream();return finalizeLocalStream();
             });
@@ -696,7 +696,7 @@ function initMedia(){
         });
     }else{
         p=acquireBestSupportedAudio(false).then(function(s){return adoptAudioCapture(s)}).catch(function(){
-            return getUserMediaWithTimeout({audio:true,video:false},isLegacyDevice?12000:2500).then(function(bs){noiseMode='off';updateNoiseUI();return adoptAudioCapture(bs)}).catch(function(){
+            return getUserMediaWithTimeout({audio:true,video:false},10000).then(function(bs){noiseMode='off';updateNoiseUI();return adoptAudioCapture(bs)}).catch(function(){
                 if(!localStream)localStream=createSilentFallbackStream();return finalizeLocalStream();
             });
         });
@@ -892,8 +892,8 @@ function switchAudio(id){
     $('device-list-container').innerHTML=renderDeviceListHtml(_cachedAudioInputs);
     closeDevices();
 
-    getUserMediaWithTimeout({audio:getAudioConstraints(targetId,noiseMode)},isLegacyDevice?15000:3000)
-    .catch(function(){noiseMode='off';updateNoiseUI();return getUserMediaWithTimeout({audio:getAudioConstraints(targetId,'off')},isLegacyDevice?15000:3000)})
+    getUserMediaWithTimeout({audio:getAudioConstraints(targetId,noiseMode)},10000)
+    .catch(function(){noiseMode='off';updateNoiseUI();return getUserMediaWithTimeout({audio:getAudioConstraints(targetId,'off')},10000)})
     .then(function(s){ns=s;nt=s.getAudioTracks()[0];if(!nt||nt.readyState!=='live')throw new Error('No track');return swapAudioStreamAndSender(ns,nt,!isMuted)})
     .then(function(){
         _micFallbackActive=false;
