@@ -363,6 +363,11 @@ function applyCallView(){
 applyCallView();
 function isPlaceholderPeerName(n){return !n||n==='Connecting...'||n==='Peer'||n==='User'||/^User\s*[12]$/i.test(String(n).trim())}
 function updateUI(){$('peer-name').innerText=peerName;$('audio-avatar').innerText=peerName!=='Connecting...'?peerName.charAt(0):'?';updateMediaSessionMetadata()}
+function acceptRemoteName(n){
+    var clean=String(n||'').trim();
+    if(!clean||isPlaceholderPeerName(clean))return;
+    if(peerName!==clean){peerName=clean;updateUI()}
+}
 updateUI();
 
 function isPrivateLanAddress(ip){if(!ip)return false;var c=String(ip).trim().toLowerCase();return/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(c)||/\.local$/.test(c)||/^(fe80:|fc[0-9a-f]{2}:|fd[0-9a-f]{2}:)/.test(c)}
@@ -780,7 +785,7 @@ function setupDataConn(tc){
     tc.on('data',function(d){
         if(!d||typeof d!=='object')return;
         if(d.type==='CALL_ACCEPTED'){if(role==='caller'){_receiverHasAccepted=true;if(!_callEverConnected&&!callTimerInterval)setStatusMessage('Connecting...','');if(!isCallConnected()&&!activeCall){setStep('STEP3_MEDIA_JOIN');initiateSingleCall()}}}
-        else if(d.type==='NAME'){if(d.name&&isPlaceholderPeerName(peerName)){peerName=String(d.name).trim();updateUI()}}
+        else if(d.type==='NAME'){acceptRemoteName(d.name)}
         else if(d.type==='QUALITY_MODE')syncQualityFromRemote(d.mode,d.ts);
         else if(d.type==='MODE')syncQualityFromRemote(d.active?'hd':'sd',d.ts);
         else if(d.type==='END_CALL')endCall(true);
@@ -848,7 +853,7 @@ function startApp(){
         peer.on('call',function(call){
             if(activeCall&&activeCall!==call)try{activeCall.close()}catch(e){}
             activeCall=call;_gotRemoteStream=false;_disconnectedSince=0;
-            if(isPlaceholderPeerName(peerName)&&call.metadata&&call.metadata.name){peerName=String(call.metadata.name).trim();updateUI()}
+            if(call.metadata&&call.metadata.name)acceptRemoteName(call.metadata.name)
             if(call.metadata&&call.metadata.qMode)syncQualityFromRemote(call.metadata.qMode,call.metadata.modeTs||0);
             if(role==='receiver'&&!isCallAcceptedByMe){setupCall(call);return}
             setStep('STEP3_MEDIA_JOIN');if(!_callEverConnected&&!callTimerInterval)setStatusMessage('Connecting...','');
@@ -873,25 +878,35 @@ function _restoreTimerDisplay(){
     if(callTimerInterval||!_callEverConnected)return;
     callTimerInterval=setInterval(function(){callSeconds++;setStatusMessage(padTwo(Math.floor(callSeconds/60))+':'+padTwo(callSeconds%60),'')},1000);
 }
+function _sameLiveVideoTracks(a,b){
+    if(!a||!b||!a.getVideoTracks||!b.getVideoTracks)return false;
+    var x=a.getVideoTracks().filter(function(t){return t.readyState==='live'});
+    var y=b.getVideoTracks().filter(function(t){return t.readyState==='live'});
+    if(!x.length||x.length!==y.length)return false;
+    for(var i=0;i<x.length;i++){var found=false;for(var j=0;j<y.length;j++)if(x[i].id===y[j].id)found=true;if(!found)return false}
+    return true;
+}
 function _attachStreamToPlayers(rs){
     if(!rs)return;var vt=rs.getVideoTracks?rs.getVideoTracks():[];
-    remoteAudio.autoplay=true;remoteAudio.playsInline=true;remoteAudio.muted=false;remoteAudio.volume=1;attachStreamToElement(remoteAudio,rs);forcePlay();
+    remoteAudio.autoplay=true;remoteAudio.playsInline=true;remoteAudio.muted=false;remoteAudio.volume=1;attachStreamToElement(remoteAudio,rs);
     var at=rs.getAudioTracks?rs.getAudioTracks():[];for(var i=0;i<at.length;i++){at[i].enabled=true;at[i].onunmute=forcePlay;at[i].onended=function(){if(hasAttachedStream(remoteAudio))remoteAudio.pause()}}
     if(vt.length>0){
         callType='video';applyCallView();
-        attachStreamToElement(remoteVideo,rs);remoteVideo.muted=false;remoteVideo.volume=1;
+        for(var j=0;j<vt.length;j++){vt[j].enabled=true;vt[j].onunmute=function(){if(activeCall&&activeCall.peerConnection){var latest=getRemoteStreamFromPc(activeCall.peerConnection);if(latest)_attachStreamToPlayers(latest)}forcePlay()}}
+        if(!_sameLiveVideoTracks(remoteVideo.srcObject,rs))attachStreamToElement(remoteVideo,rs);
+        remoteVideo.muted=false;remoteVideo.volume=1;remoteVideo.autoplay=true;remoteVideo.playsInline=true;
         var vp=remoteVideo.play();if(vp&&vp.catch)vp.catch(function(){});
-        for(var j=0;j<vt.length;j++){vt[j].enabled=true;vt[j].onunmute=forcePlay}
     }else if(callType==='video'){
         applyCallView();
     }
+    forcePlay();
 }
 function activateAllCallSetups(call,rs){
     if(activeCall!==call||callEnded)return;setStep('STEP4_CONNECTED');_disconnectedSince=0;_step3AttemptCount=0;
     if(rs){_attachStreamToPlayers(rs);_gotRemoteStream=true}
     else{var pcRs=getRemoteStreamFromPc(call&&call.peerConnection);if(pcRs){_attachStreamToPlayers(pcRs);_gotRemoteStream=true}}
     if(_audioPlayTimer)clearInterval(_audioPlayTimer);
-    _audioPlayTimer=setInterval(function(){if(callEnded){clearInterval(_audioPlayTimer);_audioPlayTimer=null;return}if(callType==='video'&&activeCall&&activeCall.peerConnection){var latestRs=getRemoteStreamFromPc(activeCall.peerConnection);if(latestRs&&latestRs.getVideoTracks&&latestRs.getVideoTracks().length>0&&!hasAttachedStream(remoteVideo))_attachStreamToPlayers(latestRs)}if(hasAttachedStream(remoteAudio)&&remoteAudio.paused)forcePlay();if(callType==='video'&&hasAttachedStream(remoteVideo)&&remoteVideo.paused)forcePlay()},700);
+    _audioPlayTimer=setInterval(function(){if(callEnded){clearInterval(_audioPlayTimer);_audioPlayTimer=null;return}if(callType==='video'&&activeCall&&activeCall.peerConnection){var latestRs=getRemoteStreamFromPc(activeCall.peerConnection);if(latestRs&&latestRs.getVideoTracks&&latestRs.getVideoTracks().some(function(t){return t.readyState==='live'})&&!_sameLiveVideoTracks(remoteVideo.srcObject,latestRs))_attachStreamToPlayers(latestRs)}if(hasAttachedStream(remoteAudio)&&remoteAudio.paused)forcePlay();if(callType==='video'&&hasAttachedStream(remoteVideo)&&remoteVideo.paused)forcePlay()},700);
     startMediaSession();startBackgroundEngine();startStatsTelemetry();
     if((rs||_gotRemoteStream)&&!_callEverConnected){_callEverConnected=true;showCallNotification();callSeconds=0;setStatusMessage('00:00','')}
     if(_callEverConnected)_restoreTimerDisplay();
@@ -913,7 +928,19 @@ function setupCall(call){
     if(pc){
         addPcListener(pc,'iceconnectionstatechange',function(){_onIceState(call)});
         addPcListener(pc,'connectionstatechange',function(){if(!callEnded&&(pc.connectionState==='connected'||pc.connectionState==='failed'||pc.connectionState==='disconnected'))_onIceState(call)});
-        addPcListener(pc,'track',function(ev){if(ev.track&&ev.track.kind==='video'){callType='video';applyCallView()}var pcRs=getRemoteStreamFromPc(pc);var s=pcRs||((ev.streams&&ev.streams[0])?ev.streams[0]:(ev.track?new MediaStream([ev.track]):null));if(s)_handleConnectedStream(call,s)});
+        addPcListener(pc,'track',function(ev){
+            if(ev.track&&ev.track.kind==='video'){callType='video';applyCallView()}
+            var pcRs=getRemoteStreamFromPc(pc);
+            var eventStream=(ev.streams&&ev.streams[0])?ev.streams[0]:null;
+            var s=pcRs||eventStream||((ev.track)?new MediaStream([ev.track]):null);
+            if(s)_handleConnectedStream(call,s);
+            if(ev.track&&ev.track.kind==='video'){
+                var tr=ev.track;
+                var refresh=function(){if(activeCall!==call||callEnded)return;var latest=getRemoteStreamFromPc(pc)||eventStream||new MediaStream([tr]);_handleConnectedStream(call,latest)};
+                tr.addEventListener?tr.addEventListener('unmute',refresh,{once:true}):tr.onunmute=refresh;
+                setTimeout(refresh,120);
+            }
+        });
         addPcListener(pc,'addstream',function(ev){if(ev&&ev.stream)_handleConnectedStream(call,ev.stream)});
     }
     call.on('stream',function(rs){_handleConnectedStream(call,rs)});
