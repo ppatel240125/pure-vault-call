@@ -264,7 +264,7 @@ var P=parseQueryParams(location.search),roomId=(P.room||'123').replace(/[^a-zA-Z
 (function(){try{
     var sp=localStorage.getItem('vault_active_peer_name')||sessionStorage.getItem('vault_active_peer_name')||'';
     var ss=localStorage.getItem('vault_active_my_name')||sessionStorage.getItem('vault_active_my_name')||'';
-    if(sp&&(!peerName||peerName==='Connecting...'||peerName==='Peer'||peerName==='User'||/^User\s*[12]$/i.test(peerName)))peerName=sp;
+    if(sp&&isPlaceholderPeerName(peerName))peerName=sp;
     if(ss&&(!myName||myName==='User'||/^User\s*[12]$/i.test(myName)))myName=ss;
 }catch(e){}})();
 var isCallAcceptedByMe=(role==='caller')?true:(P.accepted!=='0');
@@ -361,6 +361,7 @@ function applyCallView(){
     else{$('audio-view').style.display='flex';$('video-view').style.display='none';$('vid-btn').style.display='none';$('flip-btn').style.display='none'}
 }
 applyCallView();
+function isPlaceholderPeerName(n){return !n||n==='Connecting...'||n==='Peer'||n==='User'||/^User\s*[12]$/i.test(String(n).trim())}
 function updateUI(){$('peer-name').innerText=peerName;$('audio-avatar').innerText=peerName!=='Connecting...'?peerName.charAt(0):'?';updateMediaSessionMetadata()}
 updateUI();
 
@@ -658,13 +659,37 @@ function finalizeLocalStream(){
 function adoptAudioCapture(s){
     var at=s&&s.getAudioTracks?s.getAudioTracks():[],tr=at[0];
     if(!tr||tr.readyState!=='live')return Promise.reject(new Error('No live microphone track'));
+
+    /* IMPORTANT: when the app starts it creates a silent fallback stream.
+       Do not use swapAudioStreamAndSender() to adopt a combined A/V capture:
+       that helper only swaps audio and used to discard the camera track.
+       Adopt the real capture stream as a whole before PeerJS creates the call. */
     if(_micFallbackActive&&localStream){
-        return swapAudioStreamAndSender(s,tr,!isMuted).then(function(){
-            _micFallbackActive=false;
-            return finalizeLocalStream();
-        });
+        var old=localStream;
+        var incoming=s.getTracks?s.getTracks():[];
+        var hasVideo=false;
+        for(var i=0;i<incoming.length;i++){
+            if(incoming[i].kind==='video'&&incoming[i].readyState==='live')hasVideo=true;
+        }
+        if(!hasVideo){
+            var oldVideo=old.getVideoTracks?old.getVideoTracks():[];
+            if(oldVideo.length){
+                var merged=oldVideo.concat(incoming.filter(function(t){return t.readyState==='live'}));
+                s=new MediaStream(merged);
+            }
+        }
+        localStream=s;
+        _micFallbackActive=false;
+        try{
+            var oldTracks=old.getTracks?old.getTracks():[];
+            for(var j=0;j<oldTracks.length;j++){
+                if(s.getTracks().indexOf(oldTracks[j])<0)oldTracks[j].stop();
+            }
+        }catch(e){}
+        return finalizeLocalStream();
     }
-    localStream=s;_micFallbackActive=false;
+    localStream=s;
+    _micFallbackActive=false;
     return finalizeLocalStream();
 }
 
@@ -755,7 +780,7 @@ function setupDataConn(tc){
     tc.on('data',function(d){
         if(!d||typeof d!=='object')return;
         if(d.type==='CALL_ACCEPTED'){if(role==='caller'){_receiverHasAccepted=true;if(!_callEverConnected&&!callTimerInterval)setStatusMessage('Connecting...','');if(!isCallConnected()&&!activeCall){setStep('STEP3_MEDIA_JOIN');initiateSingleCall()}}}
-        else if(d.type==='NAME'){if(d.name&&(peerName==='Connecting...'||peerName==='User')){peerName=d.name;updateUI()}}
+        else if(d.type==='NAME'){if(d.name&&isPlaceholderPeerName(peerName)){peerName=String(d.name).trim();updateUI()}}
         else if(d.type==='QUALITY_MODE')syncQualityFromRemote(d.mode,d.ts);
         else if(d.type==='MODE')syncQualityFromRemote(d.active?'hd':'sd',d.ts);
         else if(d.type==='END_CALL')endCall(true);
@@ -768,7 +793,7 @@ function setupDataConn(tc){
 
 function initiateSingleCall(){
     if(role!=='caller'||callEnded||!peer||peer.destroyed||!peer.open||!_receiverHasAccepted||!localStream)return;
-    if(callType==='video'&&!_mediaReadyDone&&(Date.now()-_stepEnteredAt)<1800)return;
+    if(callType==='video'&&!_mediaReadyDone)return;
     if(activeCall){var pc=activeCall.peerConnection,st=pc?pc.iceConnectionState:'none';if(st==='connected'||st==='completed'||st==='checking'||st==='new')return;try{activeCall.close()}catch(e){}activeCall=null}
     _callSeq++;_stepEnteredAt=Date.now();_disconnectedSince=0;_gotRemoteStream=false;
     try{var c=peer.call(remotePeerId,localStream,{metadata:{name:myName,qMode:qualityMode,modeTs:_modeUpdatedAt,seq:_callSeq}});if(c){activeCall=c;setupCall(c)}}catch(e){}
@@ -823,7 +848,7 @@ function startApp(){
         peer.on('call',function(call){
             if(activeCall&&activeCall!==call)try{activeCall.close()}catch(e){}
             activeCall=call;_gotRemoteStream=false;_disconnectedSince=0;
-            if(peerName==='Connecting...'&&call.metadata&&call.metadata.name){peerName=call.metadata.name;updateUI()}
+            if(isPlaceholderPeerName(peerName)&&call.metadata&&call.metadata.name){peerName=String(call.metadata.name).trim();updateUI()}
             if(call.metadata&&call.metadata.qMode)syncQualityFromRemote(call.metadata.qMode,call.metadata.modeTs||0);
             if(role==='receiver'&&!isCallAcceptedByMe){setupCall(call);return}
             setStep('STEP3_MEDIA_JOIN');if(!_callEverConnected&&!callTimerInterval)setStatusMessage('Connecting...','');
