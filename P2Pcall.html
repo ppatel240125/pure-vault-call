@@ -116,9 +116,9 @@ html,body{height:100%;margin:0;padding:0;overflow:hidden;background:#0f111a;back
             <svg viewBox="0 0 24 24"><path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/></svg>
             <span>Video</span>
         </button>
-        <button id="saver-btn" class="ctrl-btn q-ultra" onclick="openQualityMenu()">
-            <span class="icon" style="font-size:17px;line-height:20px;">🪶</span>
-            <span id="saver-text">Ultra Save</span>
+        <button id="saver-btn" class="ctrl-btn q-sd" onclick="openQualityMenu()">
+            <span class="icon" style="font-size:17px;line-height:20px;">📶</span>
+            <span id="saver-text">Auto SD</span>
         </button>
         <button class="ctrl-btn" onclick="openDevices()">
             <svg viewBox="0 0 24 24"><path d="M19.14,12.94c0.04-0.3,0.06-0.61,0.06-0.94c0-0.32-0.02-0.64-0.06-0.94l2.03-1.58c0.18-0.14,0.23-0.41,0.12-0.61 l-1.92-3.32c-0.12-0.22-0.37-0.29-0.59-0.22l-2.39,0.96c-0.5-0.38-1.03-0.7-1.62-0.94L14.4,2.81c-0.04-0.24-0.24-0.41-0.48-0.41 h-3.84c-0.24,0-0.43,0.17-0.47,0.41L9.25,5.35C8.66,5.59,8.12,5.92,7.63,6.29L5.24,5.33c-0.22-0.08-0.47,0-0.59,0.22L2.73,8.87 C2.62,9.08,2.66,9.34,2.86,9.48l2.03,1.58C4.84,11.36,4.8,11.69,4.8,12s0.02,0.64,0.06,0.94l-2.03,1.58 c-0.18,0.14-0.23,0.41-0.12,0.61l1.92,3.32c0.12,0.22,0.37,0.29,0.59,0.22l2.39-0.96c0.5,0.38,1.03,0.7,1.62,0.94l0.36,2.54 c0.05,0.24,0.24,0.41,0.48,0.41h3.84c0.24,0,0.44-0.17,0.47-0.41l0.36-2.54c0.59-0.24,1.13-0.56,1.62-0.94l2.39,0.96 c0.22,0.08,0.47,0,0.59-0.22l1.92-3.32c0.12-0.22,0.07-0.49-0.12-0.61L19.14,12.94z M12,15.6c-1.98,0-3.6-1.62-3.6-3.6 s1.62-3.6,3.6-3.6s3.6,1.62,3.6,3.6S13.98,15.6,12,15.6z"/></svg>
@@ -161,11 +161,11 @@ html,body{height:100%;margin:0;padding:0;overflow:hidden;background:#0f111a;back
         <div class="sheet-header">Call Quality & Data Mode</div>
         <div class="sheet-sub">Applies automatically to both phones</div>
         <div class="device-list" id="quality-list-container">
-            <div class="device-item active" data-qmode="ultra" onclick="selectQualityMode('ultra')">
+            <div class="device-item" data-qmode="ultra" onclick="selectQualityMode('ultra')">
                 <div class="q-item-info"><div class="q-item-title">🪶 Ultra Saving <span class="q-badge">10–12 kbps</span></div><div class="q-item-desc">Maximum data saving (~5 MB/hr) • Weak network</div></div>
                 <svg class="check-icon" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
             </div>
-            <div class="device-item" data-qmode="sd" onclick="selectQualityMode('sd')">
+            <div class="device-item active" data-qmode="sd" onclick="selectQualityMode('sd')">
                 <div class="q-item-info"><div class="q-item-title">📶 Auto SD <span class="q-badge">14–16 kbps</span></div><div class="q-item-desc">Balanced & safe for all phones (~6.8 MB/hr)</div></div>
                 <svg class="check-icon" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
             </div>
@@ -257,16 +257,12 @@ var QUALITY_PRESETS={
 };
 
 var P=parseQueryParams(location.search),roomId=(P.room||'123').replace(/[^a-zA-Z0-9_-]/g,''),role=P.role==='caller'?'caller':'receiver',callType=P.type==='video'?'video':'audio',myName=P.name||'User',peerName=P.peerName||'Connecting...',customReturnUrl=P.returnUrl||P.back||P.chatUrl||'';
-(function resolveSavedPeerNames(){
-    try{
-        var savedPeer=localStorage.getItem('vault_active_peer_name')||sessionStorage.getItem('vault_active_peer_name')||'';
-        var savedSelf=localStorage.getItem('vault_active_my_name')||sessionStorage.getItem('vault_active_my_name')||'';
-        var isGenericPeer=!peerName||peerName==='Connecting...'||peerName==='Peer'||peerName==='User'||/^User\s*[12]$/i.test(peerName);
-        var isGenericSelf=!myName||myName==='User'||/^User\s*[12]$/i.test(myName);
-        if(savedPeer&&isGenericPeer)peerName=savedPeer;
-        if(savedSelf&&isGenericSelf)myName=savedSelf;
-    }catch(e){}
-})();
+(function(){try{
+    var sp=localStorage.getItem('vault_active_peer_name')||sessionStorage.getItem('vault_active_peer_name')||'';
+    var ss=localStorage.getItem('vault_active_my_name')||sessionStorage.getItem('vault_active_my_name')||'';
+    if(sp&&(!peerName||peerName==='Connecting...'||peerName==='Peer'||peerName==='User'||/^User\s*[12]$/i.test(peerName)))peerName=sp;
+    if(ss&&(!myName||myName==='User'||/^User\s*[12]$/i.test(myName)))myName=ss;
+}catch(e){}})();
 var isCallAcceptedByMe=(role==='caller')?true:(P.accepted!=='0');
 try{if(document.referrer&&document.referrer.indexOf('http')===0&&document.referrer!==location.href)sessionStorage.setItem('p2p_return_url',document.referrer)}catch(e){}
 
@@ -288,12 +284,10 @@ try{
         }
     }
 }catch(e){}
-
-function mergeHfPriorityIce(hfList){
+function mergeHfIce(hfList){
     var primary=(Array.isArray(hfList)&&hfList.length>0)?hfList:[];
     return primary.concat(FAST_ICE_SERVERS);
 }
-
 function createMandatoryTurnIcePromise(){
     if(_cachedHfIce){
         try{
@@ -308,7 +302,7 @@ function createMandatoryTurnIcePromise(){
                 }).catch(function(){});
             }
         }catch(e){}
-        return Promise.resolve(mergeHfPriorityIce(_cachedHfIce));
+        return Promise.resolve(mergeHfIce(_cachedHfIce));
     }
     return new Promise(function(resolve){
         if(typeof fetch!=='function'){resolve(FAST_ICE_SERVERS);return}
@@ -322,7 +316,7 @@ function createMandatoryTurnIcePromise(){
                     _cachedHfIce=hf;
                     try{sessionStorage.setItem('hf_turn_cache_v1',JSON.stringify({ts:Date.now(),servers:hf}))}catch(e){}
                 }
-                var list=mergeHfPriorityIce(hf);
+                var list=mergeHfIce(hf);
                 if(!settled){settled=true;clearTimeout(timer);resolve(list)}
             })
             .catch(function(){if(!settled){settled=true;clearTimeout(timer);resolve(FAST_ICE_SERVERS)}});
@@ -334,7 +328,7 @@ var _iceReadyPromise=createMandatoryTurnIcePromise();
 var currentStep='STEP1_PREWARM',_stepEnteredAt=Date.now(),_step3AttemptCount=0,_receiverHasAccepted=false;
 function setStep(s){if(currentStep!==s){currentStep=s;_stepEnteredAt=Date.now()}}
 
-var peer=null,activeCall=null,localStream=null,dataConn=null,currentMicId=null,_micFallbackActive=false,_micPromptInProgress=false,_mediaInitPromise=null,_cachedAudioInputs=[],_devicesLoadedOnce=false,_appStarting=false,_peerReady=false,_callEverConnected=false,_gotRemoteStream=false,_ncBusy=false,_callSeq=0,_disconnectedSince=0,_stepLoopTimer=null,_audioPlayTimer=null,_statsTimer=null,_prevInBytes=0,_hasInboundAudioFlow=false,isMuted=false,isVideoOff=false,callEnded=false,noiseMode='off',qualityMode=(P.quality&&QUALITY_PRESETS[P.quality])?P.quality:'ultra',_modeUpdatedAt=0,_noiseModeManuallySelected=false,_unsupportedNoiseModes={enc:false,nc:false,off:false,raw:false},callTimerInterval=null,callSeconds=0,lastTap=0,_bgWorker=null,_bgFallbackTimer=null,_unlockCtx=null,_callNotificationSW=null;
+var peer=null,activeCall=null,localStream=null,dataConn=null,currentMicId=null,_micFallbackActive=false,_micPromptInProgress=false,_mediaInitPromise=null,_cachedAudioInputs=[],_devicesLoadedOnce=false,_appStarting=false,_peerReady=false,_callEverConnected=false,_gotRemoteStream=false,_mediaReadyDone=false,_hasRealCameraStream=false,_ncBusy=false,_callSeq=0,_disconnectedSince=0,_stepLoopTimer=null,_audioPlayTimer=null,_statsTimer=null,_prevInBytes=0,_hasInboundAudioFlow=false,isMuted=false,isVideoOff=false,callEnded=false,noiseMode='off',qualityMode=(P.quality&&QUALITY_PRESETS[P.quality])?P.quality:(callType==='video'?'sd':'ultra'),_modeUpdatedAt=0,_noiseModeManuallySelected=false,_unsupportedNoiseModes={enc:false,nc:false,off:false,raw:false},callTimerInterval=null,callSeconds=0,lastTap=0,_bgWorker=null,_bgFallbackTimer=null,_unlockCtx=null,_callNotificationSW=null;
 
 function $(id){return document.getElementById(id)}
 var remoteVideo=$('remote-video'),localVideo=$('local-video'),remoteAudio=$('remote-audio'),statusText=$('call-status'),lockOverlay=$('lock-overlay');
@@ -478,71 +472,30 @@ function toggleLock(l){if(l){lockOverlay.classList.add('active');enterCallFullsc
 lockOverlay.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();if(!e.target.closest||!e.target.closest('.lock-icon'))return;var now=Date.now();if(now-lastTap<400){toggleLock(false);lastTap=0}else lastTap=now});
 
 function mungeLocalSDP(sdp){
-    if(!sdp)return sdp;
-    var q=QUALITY_PRESETS[qualityMode]||QUALITY_PRESETS.ultra;
-    var lines=sdp.split('\r\n'),opusPt=null,inVideo=false,hasVideoB=false;
-    for(var i=0;i<lines.length;i++){var m=lines[i].match(/^a=rtpmap:(\d+)\s+opus\/48000/i);if(m){opusPt=m[1];break}}
-    var vKbps=Math.max(45,Math.round((q.videoBitrate||75000)/1000));
-    var aKbps=Math.max(8,Math.round((q.audioBitrate||11500)/1000));
-    var out=[];
+    if(isLegacyDevice||!sdp||!/opus\/48000/i.test(sdp))return sdp;
+    var lines=sdp.split('\r\n'),pt=null;
+    for(var i=0;i<lines.length;i++){var m=lines[i].match(/^a=rtpmap:(\d+)\s+opus\/48000/i);if(m){pt=m[1];break}}
+    if(!pt)return sdp;
+    var q=QUALITY_PRESETS[qualityMode]||QUALITY_PRESETS.sd,out=[];
     for(var j=0;j<lines.length;j++){
-        var l=lines[j];
-        if(l.indexOf('m=video ')===0){inVideo=true;hasVideoB=false;out.push(l);continue}
-        if(l.indexOf('m=audio ')===0){inVideo=false;out.push(l);continue}
-        if(l.indexOf('m=')===0){inVideo=false;out.push(l);continue}
-        if(inVideo&&l.indexOf('b=AS:')===0){out.push('b=AS:'+vKbps);hasVideoB=true;continue}
-        if(inVideo&&!hasVideoB&&l.indexOf('c=IN ')===0){out.push(l);out.push('b=AS:'+vKbps);hasVideoB=true;continue}
-        if(!inVideo&&l.indexOf('b=AS:')===0){out.push('b=AS:'+aKbps);continue}
-        if(opusPt&&l.indexOf('a=fmtp:'+opusPt+' ')===0){
-            var pre='a=fmtp:'+opusPt+' ';
+        var l=lines[j],pre='a=fmtp:'+pt+' ';
+        if(l.indexOf(pre)===0){
             var raw=l.substring(pre.length).split(';'),parts=[];
             for(var k=0;k<raw.length;k++){var tr=raw[k].trim();if(tr)parts.push(tr)}
             var setP=function(key,val){var f=-1;for(var x=0;x<parts.length;x++)if(parts[x].indexOf(key+'=')===0){f=x;break}if(f>=0)parts[f]=key+'='+val;else parts.push(key+'='+val)};
             setP('useinbandfec','1');setP('usedtx','0');setP('stereo','0');setP('maxaveragebitrate',String(q.audioBitrate));
             out.push(pre+parts.join(';'));
-            continue;
-        }
-        out.push(l);
+        }else out.push(l);
     }
     return out.join('\r\n');
 }
-if(window.RTCPeerConnection&&RTCPeerConnection.prototype){
+if(!isLegacyDevice&&window.RTCPeerConnection&&RTCPeerConnection.prototype){
     var _oO=RTCPeerConnection.prototype.createOffer,_oA=RTCPeerConnection.prototype.createAnswer;
     RTCPeerConnection.prototype.createOffer=function(){return _oO.apply(this,arguments).then(function(o){return o&&o.sdp?{type:o.type,sdp:mungeLocalSDP(o.sdp)}:o})};
     RTCPeerConnection.prototype.createAnswer=function(){return _oA.apply(this,arguments).then(function(x){return x&&x.sdp?{type:x.type,sdp:mungeLocalSDP(x.sdp)}:x})};
 }
-function applyVideoBitrate(pc){
-    if(!pc||typeof pc.getSenders!=='function')return;
-    var q=QUALITY_PRESETS[qualityMode]||QUALITY_PRESETS.ultra;
-    try{
-        var s=pc.getSenders();
-        for(var i=0;i<s.length;i++){
-            if(!s[i].track||typeof s[i].getParameters!=='function')continue;
-            var p=s[i].getParameters();
-            if(!p.encodings||!p.encodings.length)p.encodings=[{}];
-            if(s[i].track.kind==='video'){
-                p.encodings[0].maxBitrate=q.videoBitrate;
-                if(!isLegacyDevice)p.encodings[0].scaleResolutionDownBy=q.scaleDown;
-                p.encodings[0].maxFramerate=q.fps;
-                s[i].setParameters(p).catch(function(){});
-            }else if(s[i].track.kind==='audio'){
-                p.encodings[0].maxBitrate=q.audioBitrate;
-                s[i].setParameters(p).catch(function(){});
-            }
-        }
-    }catch(e){}
-}
-function applyQualityMode(){
-    updateSaverUI();updateMediaSessionMetadata();
-    var q=QUALITY_PRESETS[qualityMode]||QUALITY_PRESETS.ultra;
-    if(callType==='video'&&localStream){
-        var vt=localStream.getVideoTracks()[0];
-        if(vt&&typeof vt.applyConstraints==='function'){
-            try{vt.applyConstraints({width:{ideal:q.width},height:{ideal:q.height},frameRate:{ideal:q.fps,max:q.fps}}).catch(function(){})}catch(e){}
-        }
-    }
-    if(activeCall&&activeCall.peerConnection)applyVideoBitrate(activeCall.peerConnection);
-}
+function applyVideoBitrate(pc){if(!pc||isLegacyDevice||typeof pc.getSenders!=='function')return;var q=QUALITY_PRESETS[qualityMode]||QUALITY_PRESETS.sd;try{var s=pc.getSenders();for(var i=0;i<s.length;i++){if(!s[i].track||typeof s[i].getParameters!=='function')continue;var p=s[i].getParameters();if(!p.encodings||!p.encodings.length)p.encodings=[{}];if(s[i].track.kind==='video'){p.encodings[0].maxBitrate=q.videoBitrate;p.encodings[0].scaleResolutionDownBy=q.scaleDown;p.encodings[0].maxFramerate=q.fps;s[i].setParameters(p).catch(function(){})}else if(s[i].track.kind==='audio'){p.encodings[0].maxBitrate=q.audioBitrate;s[i].setParameters(p).catch(function(){})}}}catch(e){}}
+function applyQualityMode(){updateSaverUI();updateMediaSessionMetadata();if(isLegacyDevice)return;var q=QUALITY_PRESETS[qualityMode]||QUALITY_PRESETS.sd;if(callType==='video'&&localStream){var vt=localStream.getVideoTracks()[0];if(vt&&typeof vt.applyConstraints==='function')try{vt.applyConstraints({width:{ideal:q.width},height:{ideal:q.height}}).catch(function(){})}catch(e){}}if(activeCall&&activeCall.peerConnection)applyVideoBitrate(activeCall.peerConnection)}
 
 function detectBrowserNoiseCapabilities(){var sup=(navigator.mediaDevices&&navigator.mediaDevices.getSupportedConstraints)?navigator.mediaDevices.getSupportedConstraints():{};_unsupportedNoiseModes.enc=(sup.voiceIsolation===false)||isLegacyDevice;_unsupportedNoiseModes.nc=(sup.noiseSuppression===false);_unsupportedNoiseModes.off=false;_unsupportedNoiseModes.raw=false}
 detectBrowserNoiseCapabilities();
@@ -646,15 +599,26 @@ function acquireBestSupportedAudio(videoConstraints){
 
 function finalizeLocalStream(){
     var at=localStream.getAudioTracks();
-    for(var i=0;i<at.length;i++){bindAudioTrackHealth(at[i]);at[i].enabled=!isMuted}
+    var hasLiveMic=false;
+    for(var i=0;i<at.length;i++){
+        bindAudioTrackHealth(at[i]);
+        at[i].enabled=!isMuted;
+        if(at[i].readyState==='live'&&!_micFallbackActive)hasLiveMic=true;
+    }
     var vt=localStream.getVideoTracks?localStream.getVideoTracks():[];
-    for(var j=0;j<vt.length;j++){vt[j].enabled=!isVideoOff}
+    var hasLiveCam=false;
+    for(var j=0;j<vt.length;j++){
+        vt[j].enabled=!isVideoOff;
+        if(vt[j].readyState==='live')hasLiveCam=true;
+    }
+    _hasRealCameraStream=hasLiveCam;
     if(callType==='video'&&vt.length>0){
         applyCallView();
         attachStreamToElement(localVideo,localStream);
         localVideo.muted=true;
         var lp=localVideo.play();if(lp&&lp.catch)lp.catch(function(){});
     }
+    if(hasLiveMic||hasLiveCam)_mediaReadyDone=true;
     refreshDeviceCache();
     return true;
 }
@@ -725,7 +689,7 @@ function setupDataConn(tc){
     tc.on('data',function(d){
         if(!d||typeof d!=='object')return;
         if(d.type==='CALL_ACCEPTED'){if(role==='caller'){_receiverHasAccepted=true;if(!_callEverConnected&&!callTimerInterval)setStatusMessage('Connecting...','');if(!isCallConnected()&&!activeCall){setStep('STEP3_MEDIA_JOIN');initiateSingleCall()}}}
-        else if(d.type==='NAME'){if(d.name&&d.name!=='Connecting...'&&d.name!=='User'&&!/^User\s*[12]$/i.test(d.name)){peerName=d.name;updateUI()}else if(d.name&&(peerName==='Connecting...'||peerName==='User')){peerName=d.name;updateUI()}}
+        else if(d.type==='NAME'){if(d.name&&(peerName==='Connecting...'||peerName==='User')){peerName=d.name;updateUI()}}
         else if(d.type==='QUALITY_MODE')syncQualityFromRemote(d.mode,d.ts);
         else if(d.type==='MODE')syncQualityFromRemote(d.active?'hd':'sd',d.ts);
         else if(d.type==='END_CALL')endCall(true);
@@ -738,6 +702,7 @@ function setupDataConn(tc){
 
 function initiateSingleCall(){
     if(role!=='caller'||callEnded||!peer||peer.destroyed||!peer.open||!_receiverHasAccepted||!localStream)return;
+    if(callType==='video'&&!_mediaReadyDone&&(Date.now()-_stepEnteredAt)<1800)return;
     if(activeCall){var pc=activeCall.peerConnection,st=pc?pc.iceConnectionState:'none';if(st==='connected'||st==='completed'||st==='checking'||st==='new')return;try{activeCall.close()}catch(e){}activeCall=null}
     _callSeq++;_stepEnteredAt=Date.now();_disconnectedSince=0;_gotRemoteStream=false;
     try{var c=peer.call(remotePeerId,localStream,{metadata:{name:myName,qMode:qualityMode,modeTs:_modeUpdatedAt,seq:_callSeq}});if(c){activeCall=c;setupCall(c)}}catch(e){}
@@ -752,13 +717,31 @@ function startApp(){
     if(!localStream)localStream=createSilentFallbackStream();
     var mediaReady=shouldRequestMediaNow?initMedia():Promise.resolve(true);
     mediaReady.then(function(){
+        _mediaReadyDone=true;
         if(callEnded)return;
-        if(role==='caller'){_receiverHasAccepted=true;if(_peerReady)initiateSingleCall();}
-    }).catch(function(){});
+        if(role==='caller'){
+            _receiverHasAccepted=true;
+            if(_peerReady){
+                if(activeCall&&callType==='video'&&_hasRealCameraStream){
+                    var pcCur=activeCall.peerConnection;
+                    var hasVidSender=false;
+                    if(pcCur&&typeof pcCur.getSenders==='function'){
+                        var sList=pcCur.getSenders();
+                        for(var i=0;i<sList.length;i++){if(sList[i].track&&sList[i].track.kind==='video'){hasVidSender=true;break}}
+                    }
+                    if(!hasVidSender){
+                        var oldC=activeCall;activeCall=null;
+                        try{oldC.close()}catch(e){}
+                    }
+                }
+                initiateSingleCall();
+            }
+        }
+    }).catch(function(){_mediaReadyDone=true;});
 
     _iceReadyPromise.then(function(ice){
         if(callEnded){_appStarting=false;return}
-        var cfg=isLegacyDevice?{iceServers:ice||FAST_ICE_SERVERS,iceCandidatePoolSize:6}:{iceServers:ice||FAST_ICE_SERVERS,iceTransportPolicy:'all',iceCandidatePoolSize:8,continualGatheringPolicy:'gather_continually'};
+        var cfg=isLegacyDevice?{iceServers:ice||FAST_ICE_SERVERS}:{iceServers:ice||FAST_ICE_SERVERS,iceTransportPolicy:'all',continualGatheringPolicy:'gather_continually'};
         peer=new Peer(myPeerId,{host:'0.peerjs.com',port:443,path:'/',secure:true,config:cfg});
         peer.on('open',function(){
             _peerReady=true;setStep('STEP2_WAIT_ACCEPT');if(_stepLoopTimer)clearInterval(_stepLoopTimer);openDataChannelBothSides();
@@ -768,7 +751,7 @@ function startApp(){
                 if(!_callEverConnected&&!callTimerInterval)setStatusMessage('Connecting...','');
                 if(localStream)initiateSingleCall();
             }
-            _stepLoopTimer=setInterval(runCurrentStepSupervisor,400);runCurrentStepSupervisor();
+            _stepLoopTimer=setInterval(runCurrentStepSupervisor,450);runCurrentStepSupervisor();
         });
         peer.on('connection',function(c){if(dataConn&&dataConn!==c)try{dataConn.close()}catch(e){}dataConn=c;setupDataConn(c)});
         peer.on('call',function(call){
@@ -787,7 +770,7 @@ function startApp(){
             var t=err&&err.type?err.type:'';
             if(t==='browser-incompatible'){setStatusMessage('Browser Unsupported for Calls','err');return}
             if(t==='unavailable-id'){setStatusMessage('Reconnecting ID...','warn');_peerReady=false;try{if(peer&&!peer.destroyed)peer.destroy()}catch(e){}peer=null;setStep('STEP1_PREWARM')}
-            else if(t==='peer-unavailable'){if(!_callEverConnected)setStatusMessage('Ringing...','');if(role==='caller'&&activeCall){var stP=activeCall;activeCall=null;try{stP.close()}catch(e){}_stepEnteredAt=Date.now()-1800}}
+            else if(t==='peer-unavailable'){if(!_callEverConnected)setStatusMessage('Ringing...','')}
             else if(t==='network'||t==='server-error'||t==='socket-error'||t==='socket-closed'){setStatusMessage('Reconnecting...','warn');try{if(peer&&!peer.destroyed&&peer.disconnected)peer.reconnect()}catch(e){}}
         });
         peer.on('disconnected',function(){_peerReady=false;if(!callEnded)try{if(peer&&!peer.destroyed)peer.reconnect()}catch(e){}});
@@ -856,7 +839,7 @@ window.addEventListener('beforeunload',function(){hideCallNotification();stopBac
 function openQualityMenu(){updateSaverUI();$('quality-overlay').classList.add('active')}
 function closeQualityMenu(e){if(e&&e.target!==e.currentTarget)return;$('quality-overlay').classList.remove('active')}
 function selectQualityMode(m){if(!QUALITY_PRESETS[m])return;qualityMode=m;_modeUpdatedAt=Date.now();applyQualityMode();openDataChannelBothSides();sendDataSafe({type:'QUALITY_MODE',mode:qualityMode,ts:_modeUpdatedAt});closeQualityMenu()}
-function updateSaverUI(){var q=QUALITY_PRESETS[qualityMode]||QUALITY_PRESETS.sd,b=$('saver-btn'),t=$('saver-text'),i=b.querySelector('.icon');b.className='ctrl-btn '+q.className;if(i)i.innerText=q.icon;if(t)t.innerText=q.label;var it=document.querySelectorAll('#quality-list-container .device-item');for(var x=0;x<it.length;x++)if(it[x].getAttribute('data-qmode')===qualityMode)it[x].classList.add('active');else it[x].classList.remove('active')}
+function updateSaverUI(){var defQ=callType==='video'?QUALITY_PRESETS.sd:QUALITY_PRESETS.ultra;var q=QUALITY_PRESETS[qualityMode]||defQ,b=$('saver-btn'),t=$('saver-text'),i=b.querySelector('.icon');b.className='ctrl-btn '+q.className;if(i)i.innerText=q.icon;if(t)t.innerText=q.label;var it=document.querySelectorAll('#quality-list-container .device-item');for(var x=0;x<it.length;x++)if(it[x].getAttribute('data-qmode')===qualityMode)it[x].classList.add('active');else it[x].classList.remove('active')}
 updateSaverUI();
 
 function renderDeviceListHtml(mics){
