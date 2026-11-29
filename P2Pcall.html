@@ -201,13 +201,17 @@ function strContains(str,sub){return String(str||'').indexOf(sub)!==-1}
 function parseQueryParams(searchStr){var res={},q=String(searchStr||'').replace(/^\?/,'');if(!q)return res;var parts=q.split('&');function safeDecode(v){try{return decodeURIComponent(String(v||'').replace(/\+/g,' '))}catch(e){return String(v||'')}}for(var i=0;i<parts.length;i++){var pair=parts[i].split('='),key=safeDecode(pair[0]).trim().toLowerCase(),val=safeDecode(pair.slice(1).join('='));if(key)res[key]=val}return res}
 
 var UA=navigator.userAgent||'',androidMatch=UA.match(/Android\s+(\d+)/i),chromeMatch=UA.match(/Chrome\/(\d+)/i),androidVer=androidMatch?parseInt(androidMatch[1],10):0,chromeVer=chromeMatch?parseInt(chromeMatch[1],10):0;
-var isLegacyDevice=(androidVer>0&&androidVer<=10)||(chromeVer>0&&chromeVer<90);
+var isColorOSBrowser=/HeyTapBrowser|OppoBrowser|ColorOS/i.test(UA);
 
 if(!navigator.mediaDevices)navigator.mediaDevices={};
 if(!navigator.mediaDevices.getUserMedia){var legacyGetUM=navigator.getUserMedia||navigator.webkitGetUserMedia||navigator.mozGetUserMedia||navigator.msGetUserMedia;if(legacyGetUM)navigator.mediaDevices.getUserMedia=function(c){return new Promise(function(res,rej){legacyGetUM.call(navigator,c,res,rej)})}}
 if(!window.RTCPeerConnection)window.RTCPeerConnection=window.webkitRTCPeerConnection||window.mozRTCPeerConnection||window.msRTCPeerConnection;
 if(!window.RTCSessionDescription)window.RTCSessionDescription=window.webkitRTCSessionDescription||window.mozRTCSessionDescription;
 if(!window.RTCIceCandidate)window.RTCIceCandidate=window.webkitRTCIceCandidate||window.mozRTCIceCandidate;
+/* Select compatibility mode by actual WebRTC capabilities, not Android/Chrome version labels.
+   This also covers OEM browsers such as OPPO/ColorOS whose version strings vary. */
+var _pcProto=window.RTCPeerConnection&&window.RTCPeerConnection.prototype;
+var isLegacyDevice=!(navigator.mediaDevices&&typeof navigator.mediaDevices.getUserMedia==='function'&&window.RTCPeerConnection&&window.MediaStream&&_pcProto&&typeof _pcProto.addTrack==='function'&&typeof _pcProto.getSenders==='function');
 
 function attachStreamToElement(el,stream){if(!el)return;try{if('srcObject' in el){if(el.srcObject!==stream){el.srcObject=stream;if(typeof el.load==='function')el.load()}}else if(window.URL&&window.URL.createObjectURL){el.src=stream?window.URL.createObjectURL(stream):''}}catch(e){}}
 function hasAttachedStream(el){return!!(el&&(el.srcObject||el.src))}
@@ -337,7 +341,7 @@ function diagMark(k){if(!_diagMarks[k]){_diagMarks[k]=Date.now();diagRender()}}
 function diagDelta(a,b){var x=_diagMarks[a],y=_diagMarks[b];return x&&y&&y>=x?((y-x)/1000).toFixed(1)+'s':'…'}
 function diagRender(){var el=document.getElementById('connect-timing');if(!el)return;var parts=['Mic/cam '+diagDelta('mediaStart','media'),'ICE setup '+diagDelta('iceStart','ice'),'Peer ready '+diagDelta('peerStart','peer'),'Data open '+diagDelta('dataStart','data'),'Accept '+(_diagMarks.accept?new Date(_diagMarks.accept).toLocaleTimeString():'…'),'Call→ICE '+diagDelta('call','checking'),'ICE check→OK '+diagDelta('checking','connected'),'ICE OK→Stream '+diagDelta('connected','stream')];el.style.display='block';el.innerText=parts.join('  |  ')}
 function diagMediaRender(){var el=document.getElementById('track-diagnostics');if(!el)return;function state(t){return !t?'none':(t.readyState==='live'?'live':'ended')+(t.enabled?'+on':'+off')+(t.muted?'+muted':'')}var lv=localStream&&localStream.getVideoTracks?localStream.getVideoTracks():[],la=localStream&&localStream.getAudioTracks?localStream.getAudioTracks():[],pc=activeCall&&activeCall.peerConnection,sv=[],rv=[],remote=remoteVideo&&remoteVideo.srcObject,ev=remote&&remote.getVideoTracks?remote.getVideoTracks():[];try{if(pc&&pc.getSenders)pc.getSenders().forEach(function(x){if(x.track&&x.track.kind==='video')sv.push(x.track)});if(pc&&pc.getReceivers)pc.getReceivers().forEach(function(x){if(x.track&&x.track.kind==='video')rv.push(x.track)})}catch(e){}function states(a){return a.length?a.map(state).join(','):'none'}el.style.display='block';el.innerText='Local cam: '+states(lv)+' | Mic: '+states(la)+' | Sent video: '+states(sv)+' | Received video: '+states(rv)+' | Display video: '+states(ev)}
-diagMark('page');setInterval(diagMediaRender,1000);
+diagMark('page');var _browserDiag=$('browser-capabilities');if(_browserDiag){_browserDiag.innerText=(isColorOSBrowser?'ColorOS Browser':'Browser')+' | '+(isLegacyDevice?'Compatibility mode':'Modern WebRTC mode')+' | '+(window.RTCPeerConnection?'WebRTC':'No WebRTC')+' | '+(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia?'Camera API':'No Camera API')}setInterval(diagMediaRender,1000);
 var currentStep='STEP1_PREWARM',_stepEnteredAt=Date.now(),_step3AttemptCount=0,_receiverHasAccepted=false;
 function setStep(s){if(currentStep!==s){currentStep=s;_stepEnteredAt=Date.now()}}
 
@@ -834,6 +838,8 @@ function startApp(){
     diagRender();
     if(_appStarting||callEnded)return;
     if(!window.RTCPeerConnection||typeof Peer==='undefined'){setStatusMessage('Browser Unsupported for WebRTC Calls','err');return}
+    if(!window.isSecureContext&&location.protocol!=='https:'&&location.hostname!=='localhost'){setStatusMessage('Use HTTPS for Camera and Microphone','err');return}
+    if(!navigator.mediaDevices||typeof navigator.mediaDevices.getUserMedia!=='function'){setStatusMessage('This Browser Does Not Support Camera/Mic','err');return}
     _appStarting=true;setStep('STEP1_PREWARM');
 
     var shouldRequestMediaNow=(role==='caller')||isCallAcceptedByMe;
@@ -866,7 +872,7 @@ function startApp(){
         diagMark('ice');
         diagMark('peerStart');
         if(callEnded){_appStarting=false;return}
-        var cfg=isLegacyDevice?{iceServers:ice||FAST_ICE_SERVERS}:{iceServers:ice||FAST_ICE_SERVERS,iceTransportPolicy:'all',iceCandidatePoolSize:2,continualGatheringPolicy:'gather_continually'};
+        var cfg=isLegacyDevice?{iceServers:ice||FAST_ICE_SERVERS}:{iceServers:ice||FAST_ICE_SERVERS,iceTransportPolicy:'all',iceCandidatePoolSize:2};
         peer=new Peer(myPeerId,{host:'0.peerjs.com',port:443,path:'/',secure:true,config:cfg});
         peer.on('open',function(){
             diagMark('peer');
@@ -959,7 +965,11 @@ function refreshLocalVideoTrack(byRemote){
         if(!next)throw new Error('No replacement camera track');
         var pc=activeCall&&activeCall.peerConnection,sender=null;
         if(pc&&pc.getSenders){var ss=pc.getSenders();for(var i=0;i<ss.length;i++)if(ss[i].track&&ss[i].track.kind==='video'){sender=ss[i];break}}
-        var replace=sender&&sender.replaceTrack?sender.replaceTrack(next):Promise.resolve();
+        if(!sender||typeof sender.replaceTrack!=='function'){
+            try{next.stop()}catch(e){}
+            throw new Error('Camera track replacement is not supported by this browser');
+        }
+        var replace=sender.replaceTrack(next);
         return Promise.resolve(replace).then(function(){
             var audio=localStream.getAudioTracks?localStream.getAudioTracks():[];
             var combined=new MediaStream(audio.concat([next]));
