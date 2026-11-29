@@ -103,6 +103,7 @@ html,body{height:100%;margin:0;padding:0;overflow:hidden;background:#0f111a;back
             <span><b id="txt-route">🔍 Direct...</b></span>
         </div>
         <div id="connect-timing" style="display:none;margin-top:6px;max-width:94vw;padding:4px 9px;border-radius:8px;background:rgba(15,17,26,.82);color:#cbd5e1;font-size:10px;line-height:1.45;text-align:center"></div>
+        <div id="track-diagnostics" style="display:none;margin-top:4px;max-width:94vw;padding:4px 9px;border-radius:8px;background:rgba(15,17,26,.82);color:#cbd5e1;font-size:10px;line-height:1.45;text-align:center;overflow-wrap:anywhere"></div>
     </div>
     <div class="controls-container">
         <button id="mic-btn" class="ctrl-btn" onclick="toggleMic()">
@@ -334,7 +335,8 @@ var _iceReadyPromise=createMandatoryTurnIcePromise();
 var _diagStart=Date.now(),_diagMarks={},_diagShown=false;
 function diagMark(k){if(!_diagMarks[k]){_diagMarks[k]=Date.now()-_diagStart;diagRender()}}
 function diagRender(){var el=document.getElementById('connect-timing');if(!el)return;var keys=[['media','Mic/cam'],['ice','ICE'],['peer','Peer'],['data','Data'],['accept','Accept'],['call','Call'],['checking','ICE check'],['connected','ICE OK'],['stream','Stream']];var parts=[];for(var i=0;i<keys.length;i++){var v=_diagMarks[keys[i][0]];parts.push(keys[i][1]+': '+(v===undefined?'…':(v/1000).toFixed(1)+'s'))}el.style.display='block';el.innerText=parts.join('  |  ')}
-diagMark('page');
+function diagMediaRender(){var el=document.getElementById('track-diagnostics');if(!el)return;function state(t){return !t?'none':(t.readyState==='live'?'live':'ended')+(t.enabled?'+on':'+off')+(t.muted?'+muted':'')}var lv=localStream&&localStream.getVideoTracks?localStream.getVideoTracks():[],la=localStream&&localStream.getAudioTracks?localStream.getAudioTracks():[],pc=activeCall&&activeCall.peerConnection,sv=[],rv=[],remote=remoteVideo&&remoteVideo.srcObject,ev=remote&&remote.getVideoTracks?remote.getVideoTracks():[];try{if(pc&&pc.getSenders)pc.getSenders().forEach(function(x){if(x.track&&x.track.kind==='video')sv.push(x.track)});if(pc&&pc.getReceivers)pc.getReceivers().forEach(function(x){if(x.track&&x.track.kind==='video')rv.push(x.track)})}catch(e){}function states(a){return a.length?a.map(state).join(','):'none'}el.style.display='block';el.innerText='Local cam: '+states(lv)+' | Mic: '+states(la)+' | Sent video: '+states(sv)+' | Received video: '+states(rv)+' | Display video: '+states(ev)}
+diagMark('page');setInterval(diagMediaRender,1000);
 var currentStep='STEP1_PREWARM',_stepEnteredAt=Date.now(),_step3AttemptCount=0,_receiverHasAccepted=false;
 function setStep(s){if(currentStep!==s){currentStep=s;_stepEnteredAt=Date.now()}}
 
@@ -408,6 +410,7 @@ function startStatsTelemetry(){
     _prevInBytes=0;_hasInboundAudioFlow=false;
     $('audio-diag-bar').style.display='flex';
     _statsTimer=setInterval(function(){
+        diagMediaRender();
         if(callEnded||!activeCall||!activeCall.peerConnection)return;
         var pc=activeCall.peerConnection;if(!isCallConnected()||typeof pc.getStats!=='function')return;
         try{
@@ -925,7 +928,7 @@ function activateAllCallSetups(call,rs){
     sendDataSafe({type:'NAME',name:myName});sendDataSafe({type:'QUALITY_MODE',mode:qualityMode,ts:_modeUpdatedAt});
     setTimeout(function(){if(activeCall===call&&call.peerConnection)applyVideoBitrate(call.peerConnection)},250);
 }
-function _handleConnectedStream(call,rs){if(!callEnded&&rs&&activeCall===call){diagMark('stream');activateAllCallSetups(call,rs)}}
+function _handleConnectedStream(call,rs){if(!callEnded&&rs&&activeCall===call){diagMark('stream');activateAllCallSetups(call,rs);diagMediaRender()}}
 function _onIceState(call){
     if(callEnded||!call.peerConnection||activeCall!==call)return;
     var st=call.peerConnection.iceConnectionState;
@@ -942,6 +945,7 @@ function setupCall(call){
         addPcListener(pc,'iceconnectionstatechange',function(){_onIceState(call)});
         addPcListener(pc,'connectionstatechange',function(){if(!callEnded&&(pc.connectionState==='connected'||pc.connectionState==='failed'||pc.connectionState==='disconnected'))_onIceState(call)});
         addPcListener(pc,'track',function(ev){
+            diagMediaRender();
             if(ev.track&&ev.track.kind==='video'){callType='video';applyCallView()}
             var pcRs=getRemoteStreamFromPc(pc);
             var eventStream=(ev.streams&&ev.streams[0])?ev.streams[0]:null;
@@ -956,7 +960,7 @@ function setupCall(call){
         });
         addPcListener(pc,'addstream',function(ev){if(ev&&ev.stream)_handleConnectedStream(call,ev.stream)});
     }
-    call.on('stream',function(rs){_handleConnectedStream(call,rs)});
+    call.on('stream',function(rs){diagMediaRender();_handleConnectedStream(call,rs)});
     call.on('error',function(){if(activeCall===call&&!callEnded){activeCall=null;_gotRemoteStream=false;setStep('STEP3_MEDIA_JOIN')}});
     call.on('close',function(){if(activeCall===call&&!callEnded){activeCall=null;_gotRemoteStream=false;if(callTimerInterval){clearInterval(callTimerInterval);callTimerInterval=null}setStatusMessage(role==='caller'?'Reconnecting...':'Waiting...','warn');setStep('STEP3_MEDIA_JOIN')}});
 }
