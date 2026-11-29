@@ -466,11 +466,10 @@ function runCurrentStepSupervisor(){
     if(role==='receiver'){
         if(!isCallAcceptedByMe){setStep('STEP2_WAIT_ACCEPT');return}
         if(!isCallConnected()){setStep('STEP2_WAIT_ACCEPT');if(now-_stepEnteredAt>=2000){_stepEnteredAt=now;sendDataSafe({type:'CALL_ACCEPTED'})}}
-    }else if(!_receiverHasAccepted){
-        _receiverHasAccepted=true;
     }
 
     if(role==='caller'){
+        if(!_receiverHasAccepted){setStep('STEP2_WAIT_ACCEPT');return}
         var pc=activeCall&&activeCall.peerConnection,ice=pc?pc.iceConnectionState:'none';
         if(ice==='connected'||ice==='completed'){setStep('STEP4_CONNECTED');_disconnectedSince=0;_step3AttemptCount=0}
         else{
@@ -831,8 +830,7 @@ function startApp(){
         _mediaReadyDone=true;
         if(callEnded)return;
         if(role==='caller'){
-            _receiverHasAccepted=true;
-            if(_peerReady){
+            if(_peerReady&&_receiverHasAccepted){
                 if(activeCall&&callType==='video'&&_hasRealCameraStream){
                     var pcCur=activeCall.peerConnection;
                     var hasVidSender=false;
@@ -855,16 +853,15 @@ function startApp(){
         diagMark('ice');
         diagMark('peerStart');
         if(callEnded){_appStarting=false;return}
-        var cfg=isLegacyDevice?{iceServers:ice||FAST_ICE_SERVERS}:{iceServers:ice||FAST_ICE_SERVERS,iceTransportPolicy:'all',continualGatheringPolicy:'gather_continually'};
+        var cfg=isLegacyDevice?{iceServers:ice||FAST_ICE_SERVERS}:{iceServers:ice||FAST_ICE_SERVERS,iceTransportPolicy:'all',iceCandidatePoolSize:2,continualGatheringPolicy:'gather_continually'};
         peer=new Peer(myPeerId,{host:'0.peerjs.com',port:443,path:'/',secure:true,config:cfg});
         peer.on('open',function(){
             diagMark('peer');
             _peerReady=true;setStep('STEP2_WAIT_ACCEPT');if(_stepLoopTimer)clearInterval(_stepLoopTimer);openDataChannelBothSides();
             if(role==='receiver'){if(isCallAcceptedByMe){sendDataSafe({type:'CALL_ACCEPTED'});setStatusMessage('Connecting...','')}else setStatusMessage('Incoming Call...','')}
             else{
-                _receiverHasAccepted=true;
-                if(!_callEverConnected&&!callTimerInterval)setStatusMessage('Connecting...','');
-                if(localStream)initiateSingleCall();
+                if(!_callEverConnected&&!callTimerInterval)setStatusMessage('Waiting for Accept...','');
+                if(localStream&&_receiverHasAccepted)initiateSingleCall();
             }
             _stepLoopTimer=setInterval(runCurrentStepSupervisor,450);runCurrentStepSupervisor();
         });
