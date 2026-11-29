@@ -341,7 +341,7 @@ diagMark('page');setInterval(diagMediaRender,1000);
 var currentStep='STEP1_PREWARM',_stepEnteredAt=Date.now(),_step3AttemptCount=0,_receiverHasAccepted=false;
 function setStep(s){if(currentStep!==s){currentStep=s;_stepEnteredAt=Date.now()}}
 
-var peer=null,activeCall=null,localStream=null,dataConn=null,_dataConnStartedAt=0,currentMicId=null,_micFallbackActive=false,_micPromptInProgress=false,_mediaInitPromise=null,_cachedAudioInputs=[],_devicesLoadedOnce=false,_appStarting=false,_peerReady=false,_callEverConnected=false,_gotRemoteStream=false,_mediaReadyDone=false,_hasRealCameraStream=false,_ncBusy=false,_callSeq=0,_disconnectedSince=0,_stepLoopTimer=null,_audioPlayTimer=null,_statsTimer=null,_prevInBytes=0,_hasInboundAudioFlow=false,isMuted=false,isVideoOff=false,callEnded=false,noiseMode='off',qualityMode=(P.quality&&QUALITY_PRESETS[P.quality])?P.quality:(callType==='video'?'sd':'ultra'),_modeUpdatedAt=0,_noiseModeManuallySelected=false,_unsupportedNoiseModes={enc:false,nc:false,off:false,raw:false},callTimerInterval=null,callSeconds=0,lastTap=0,_bgWorker=null,_bgFallbackTimer=null,_unlockCtx=null,_callNotificationSW=null,_cameraFacing='user',_cameraSwitchBusy=false,_remoteVideoRefreshAsked=false,_localVideoRefreshBusy=false,_adaptiveVideoLevel=1,_lastAdaptiveAt=0;
+var peer=null,activeCall=null,localStream=null,dataConn=null,_dataConnStartedAt=0,currentMicId=null,_micFallbackActive=false,_micPromptInProgress=false,_mediaInitPromise=null,_cachedAudioInputs=[],_devicesLoadedOnce=false,_appStarting=false,_peerReady=false,_callEverConnected=false,_gotRemoteStream=false,_mediaReadyDone=false,_hasRealCameraStream=false,_ncBusy=false,_callSeq=0,_disconnectedSince=0,_stepLoopTimer=null,_audioPlayTimer=null,_statsTimer=null,_prevInBytes=0,_hasInboundAudioFlow=false,isMuted=false,isVideoOff=false,callEnded=false,noiseMode='off',qualityMode=(P.quality&&QUALITY_PRESETS[P.quality])?P.quality:(callType==='video'?'sd':'ultra'),_modeUpdatedAt=0,_noiseModeManuallySelected=false,_unsupportedNoiseModes={enc:false,nc:false,off:false,raw:false},callTimerInterval=null,callSeconds=0,lastTap=0,_bgWorker=null,_bgFallbackTimer=null,_unlockCtx=null,_callNotificationSW=null,_cameraFacing='user',_cameraSwitchBusy=false,_remoteVideoRefreshAsked=false,_localVideoRefreshBusy=false,_lastLocalVideoRefreshAt=0,_localVideoRecoveryCount=0,_adaptiveVideoLevel=1,_lastAdaptiveAt=0;
 
 function $(id){return document.getElementById(id)}
 var remoteVideo=$('remote-video'),localVideo=$('local-video'),remoteAudio=$('remote-audio'),statusText=$('call-status'),lockOverlay=$('lock-overlay');
@@ -664,6 +664,7 @@ function finalizeLocalStream(){
         applyCallView();
         attachStreamToElement(localVideo,localStream);
         setLocalPreviewMirror(_cameraFacing);localVideo.muted=true;
+        bindLocalVideoRecovery();
         var lp=localVideo.play();if(lp&&lp.catch)lp.catch(function(){});
     }
     if(hasLiveMic||hasLiveCam)_mediaReadyDone=true;
@@ -922,17 +923,48 @@ function requestRemoteVideoRefresh(){
 }
 function refreshLocalVideoTrack(byRemote){
     if(callEnded||callType!=='video'||isVideoOff||_localVideoRefreshBusy||!localStream)return;
-    var tracks=localStream.getVideoTracks?localStream.getVideoTracks():[],track=tracks[0];
-    if(!track||track.readyState!=='live'||!track.enabled)return;
-    _localVideoRefreshBusy=true;
-    try{
-        track.enabled=false;
-        setTimeout(function(){
-            if(!callEnded&&track.readyState==='live'&&!isVideoOff)track.enabled=true;
-            if(localVideo&&hasAttachedStream(localVideo)){var p=localVideo.play();if(p&&p.catch)p.catch(function(){})}
-            _localVideoRefreshBusy=false;
-        },250);
-    }catch(e){_localVideoRefreshBusy=false}
+    var now=Date.now();
+    if(now-_lastLocalVideoRefreshAt<12000)return;
+    var tracks=localStream.getVideoTracks?localStream.getVideoTracks():[],oldTrack=tracks[0];
+    if(!oldTrack||oldTrack.readyState!=='live'||!oldTrack.enabled)return;
+    _localVideoRefreshBusy=true;_lastLocalVideoRefreshAt=now;
+    var q=QUALITY_PRESETS[qualityMode]||QUALITY_PRESETS.sd;
+    var vc=isLegacyDevice?true:{facingMode:{ideal:_cameraFacing||'user'},width:{ideal:q.width},height:{ideal:q.height},frameRate:{ideal:q.fps}};
+    var req;
+    try{req=navigator.mediaDevices&&navigator.mediaDevices.getUserMedia?navigator.mediaDevices.getUserMedia({audio:false,video:vc}):Promise.reject(new Error('Camera API unavailable'))}
+    catch(e){req=Promise.reject(e)}
+    Promise.resolve(req).then(function(cam){
+        if(callEnded||isVideoOff){cam.getTracks().forEach(function(t){try{t.stop()}catch(e){}});return}
+        var next=cam.getVideoTracks&&cam.getVideoTracks()[0];
+        if(!next)throw new Error('No replacement camera track');
+        var pc=activeCall&&activeCall.peerConnection,sender=null;
+        if(pc&&pc.getSenders){var ss=pc.getSenders();for(var i=0;i<ss.length;i++)if(ss[i].track&&ss[i].track.kind==='video'){sender=ss[i];break}}
+        var replace=sender&&sender.replaceTrack?sender.replaceTrack(next):Promise.resolve();
+        return Promise.resolve(replace).then(function(){
+            var audio=localStream.getAudioTracks?localStream.getAudioTracks():[];
+            var combined=new MediaStream(audio.concat([next]));
+            localStream=combined;_hasRealCameraStream=true;
+            next.enabled=true;
+            attachStreamToElement(localVideo,localStream);localVideo.muted=true;setLocalPreviewMirror(_cameraFacing);
+            var play=localVideo.play();if(play&&play.catch)play.catch(function(){});
+            try{oldTrack.stop()}catch(e){}
+            _localVideoRecoveryCount++;setStatusMessage('Camera restored','');diagMediaRender();
+        });
+    }).catch(function(){
+        /* If the browser cannot reopen the camera, try a short source refresh without replacing the track. */
+        try{oldTrack.enabled=false;setTimeout(function(){if(!callEnded&&!isVideoOff&&oldTrack.readyState==='live')oldTrack.enabled=true},300)}catch(e){}
+    }).then(function(){_localVideoRefreshBusy=false}).catch(function(){_localVideoRefreshBusy=false});
+}
+function bindLocalVideoRecovery(){
+    if(!localStream||!localStream.getVideoTracks)return;
+    var tracks=localStream.getVideoTracks();
+    tracks.forEach(function(t){
+        if(t.__autoRecoveryBound)return;t.__autoRecoveryBound=true;
+        var prior=t.onmute;
+        t.onmute=function(){if(typeof prior==='function')try{prior.call(t)}catch(e){};setTimeout(function(){if(!callEnded&&!isVideoOff&&t.readyState==='live'&&t.muted)refreshLocalVideoTrack(false)},2200)};
+        var priorEnd=t.onended;
+        t.onended=function(){if(typeof priorEnd==='function')try{priorEnd.call(t)}catch(e){};if(!callEnded&&!isVideoOff)setTimeout(function(){refreshLocalVideoTrack(false)},500)};
+    });
 }
 function _attachStreamToPlayers(rs){
     if(!rs)return;var vt=rs.getVideoTracks?rs.getVideoTracks():[];
