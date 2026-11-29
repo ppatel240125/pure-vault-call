@@ -791,11 +791,9 @@ function initMedia(){
 function sendDataSafe(p){if(dataConn&&dataConn.open){try{dataConn.send(p);return true}catch(e){}}return false}
 function syncQualityFromRemote(m,ts){if(!m||!QUALITY_PRESETS[m])return;var t=Number(ts)||0;if(t&&t<_modeUpdatedAt)return;if(t)_modeUpdatedAt=t;if(qualityMode!==m){qualityMode=m;applyQualityMode()}}
 function openDataChannelBothSides(){
-    /* Fast single-owner signaling channel:
-       the caller opens it as soon as its Peer is ready, before the receiver taps Accept.
-       This lets CALL_ACCEPTED travel immediately instead of waiting for a new data
-       connection after Accept. The receiver only accepts the incoming channel. */
-    if(callEnded||role!=='caller'||!peer||peer.destroyed||!_peerReady)return;
+    /* Single-owner data channel: only the accepted receiver initiates it.
+       The caller waits for peer.on('connection'), avoiding simultaneous cross-connects. */
+    if(callEnded||role!=='receiver'||!isCallAcceptedByMe||!peer||peer.destroyed||!_peerReady)return;
     if(dataConn&&dataConn.open)return;
     var now=Date.now();
     if(dataConn&&!dataConn.open){
@@ -1074,9 +1072,6 @@ function setupCall(call){
             }
         });
         addPcListener(pc,'addstream',function(ev){if(ev&&ev.stream)_handleConnectedStream(call,ev.stream)});
-        /* PeerJS may deliver an already-advanced RTCPeerConnection by the time
-           setupCall attaches listeners. Read its current state immediately too. */
-        _onIceState(call);
     }
     call.on('stream',function(rs){diagMediaRender();_handleConnectedStream(call,rs)});
     call.on('error',function(){if(activeCall===call&&!callEnded){activeCall=null;_gotRemoteStream=false;setStep('STEP3_MEDIA_JOIN')}});
@@ -1206,4 +1201,4 @@ function endCall(byRemote){
 startApp();
 </script>
 </body>
-</html>
+</html> 
