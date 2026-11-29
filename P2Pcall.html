@@ -75,38 +75,40 @@ html,body{height:100%;margin:0;padding:0;overflow:hidden;background:#0f111a;back
 .done-btn{width:100%;padding:14px;background:rgba(255,255,255,.1);color:#fff;border:none;border-radius:16px;font-size:15px;font-weight:700;margin-top:16px;cursor:pointer}
 #lock-overlay{position:fixed;top:0;right:0;bottom:0;left:0;background:#000;z-index:99999;display:none;-webkit-box-orient:vertical;-webkit-box-direction:normal;-ms-flex-direction:column;flex-direction:column;-webkit-box-align:center;-ms-flex-align:center;align-items:center;-webkit-box-pack:center;-ms-flex-pack:center;justify-content:center;touch-action:none}
 #lock-overlay.active{display:-webkit-box;display:-ms-flexbox;display:flex}
-
-/* Keep technical diagnostics out of the live call screen. */
-#audio-diag-bar,#connect-timing,#track-diagnostics,#diag-tools,#combined-peer-diagnostics{display:none!important}
-#diag-open-btn{position:fixed;top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));right:auto;z-index:9000;border:1px solid rgba(255,255,255,.28);border-radius:20px;background:rgba(12,18,30,.78);color:#fff;padding:8px 12px;font-size:12px;font-weight:600;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
-#diag-panel{display:none;position:fixed;inset:0;z-index:95000;background:rgba(0,0,0,.88);padding:18px 12px;box-sizing:border-box;overflow:auto;color:#fff}
-#diag-panel.open{display:block}
-#diag-panel-card{max-width:720px;margin:24px auto;background:#101827;border:1px solid rgba(148,163,184,.35);border-radius:14px;padding:14px;box-sizing:border-box}
-#diag-panel-title{font-size:16px;font-weight:700;margin:0 0 10px}
-#diag-panel-actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
-#diag-panel-actions button{border:1px solid #64748b;border-radius:8px;background:#24344d;color:#fff;padding:9px 12px;font-size:12px}
-#diag-panel-report{max-height:62vh;overflow:auto;padding:10px;border-radius:8px;background:#080c16;color:#e2e8f0;font:12px/1.55 monospace;white-space:pre-wrap;overflow-wrap:anywhere}
-#diag-panel-status{min-height:18px;color:#a7f3d0;font-size:11px;margin-top:6px}
-
 .lock-content{text-align:center;color:#fff;pointer-events:none}
 .lock-icon{font-size:48px;margin-bottom:16px;pointer-events:auto}
 .lock-text{font-size:14px;color:#888;font-weight:500}
+
+/* On-demand two-device diagnostics panel. Does not run during call setup. */
+#diag-open-btn{position:fixed;top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));z-index:9000;border:1px solid rgba(255,255,255,.28);border-radius:20px;background:rgba(12,18,30,.82);color:#fff;padding:8px 12px;font-size:12px;font-weight:600}
+#diag-panel{display:none;position:fixed;inset:0;z-index:95000;background:rgba(0,0,0,.9);padding:16px 10px;overflow:auto;color:#fff}
+#diag-panel.open{display:block}
+#diag-panel-card{max-width:760px;margin:20px auto;background:#101827;border:1px solid rgba(148,163,184,.35);border-radius:14px;padding:14px}
+#diag-panel-title{font-size:16px;font-weight:700;margin:0 0 8px}
+#diag-panel-actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+#diag-panel-actions button{border:1px solid #64748b;border-radius:8px;background:#24344d;color:#fff;padding:9px 12px;font-size:12px}
+#diag-panel-report{max-height:68vh;overflow:auto;padding:10px;border-radius:8px;background:#080c16;color:#e2e8f0;font:12px/1.55 monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+#diag-panel-status{min-height:18px;color:#a7f3d0;font-size:11px;margin-top:7px}
+
 </style>
 </head>
 <body>
-<button type="button" id="diag-open-btn" onclick="openDiagnosticsPanel()">Diagnostics</button>
+
+<button type="button" id="diag-open-btn" onclick="openDiagnosticsPanel()">Combined Report</button>
 <div id="diag-panel" role="dialog" aria-modal="true" aria-labelledby="diag-panel-title">
   <div id="diag-panel-card">
-    <h2 id="diag-panel-title">Call Diagnostics Report</h2>
-    <div style="font-size:11px;color:#cbd5e1">આ પેનલમાં બંને ફોનનો ટેક્નિકલ રિપોર્ટ દેખાશે. સામાન્ય કોલ સ્ક્રીન પર આ લખાણ દેખાશે નહીં.</div>
+    <h2 id="diag-panel-title">Two-Device Call Diagnostic</h2>
+    <div style="font-size:11px;color:#cbd5e1">બંને ફોનનો રિપોર્ટ એક જ જગ્યાએ. રિપોર્ટ માત્ર આ બટન દબાવ્યા પછી જ એકત્રિત થાય છે.</div>
     <div id="diag-panel-actions">
-      <button type="button" onclick="copyCallDiagnostics()">Copy Full Report</button>
+      <button type="button" onclick="captureCombinedDiagnostics()">Collect / Refresh Both Reports</button>
+      <button type="button" onclick="copyCombinedDiagnostics()">Copy Combined Report</button>
       <button type="button" onclick="closeDiagnosticsPanel()">Close</button>
     </div>
-    <div id="diag-panel-report">રિપોર્ટ તૈયાર થઈ રહ્યો છે…</div>
+    <div id="diag-panel-report">રિપોર્ટ લેવા માટે “Collect / Refresh Both Reports” દબાવો.</div>
     <div id="diag-panel-status"></div>
   </div>
 </div>
+
 <div id="call-ui">
     <div id="audio-view">
         <div class="bg-blur-avatar"></div>
@@ -123,14 +125,13 @@ html,body{height:100%;margin:0;padding:0;overflow:hidden;background:#0f111a;back
     <div class="header">
         <h1 id="peer-name">Connecting...</h1>
         <p id="call-status">Ringing...</p>
-        <div id="audio-diag-bar" aria-hidden="true">
+        <div id="audio-diag-bar">
             <span><i id="dot-out" class="diag-dot"></i><b id="txt-out">Mic: --</b></span><span>•</span>
             <span><i id="dot-in" class="diag-dot"></i><b id="txt-in">In: --</b></span><span>•</span>
             <span><b id="txt-route">🔍 Direct...</b></span>
         </div>
         <div id="connect-timing" style="display:none;margin-top:6px;max-width:94vw;padding:4px 9px;border-radius:8px;background:rgba(15,17,26,.82);color:#cbd5e1;font-size:10px;line-height:1.45;text-align:center"></div>
         <div id="track-diagnostics" style="display:none;margin-top:4px;max-width:94vw;padding:4px 9px;border-radius:8px;background:rgba(15,17,26,.82);color:#cbd5e1;font-size:10px;line-height:1.45;text-align:center;overflow-wrap:anywhere"></div>
-        <div id="combined-peer-diagnostics" style="display:none;margin:5px auto 0;max-width:94vw;max-height:34vh;overflow:auto;padding:7px 9px;border-radius:8px;background:rgba(8,12,22,.9);border:1px solid rgba(148,163,184,.28);color:#e2e8f0;font-size:10px;line-height:1.5;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere"><b>CALL DIAGNOSTICS</b>\nઆ ફોન: તૈયાર થઈ રહ્યું છે...\nસામેનો ફોન: રિપોર્ટની રાહમાં...</div>
     </div>
     <div class="controls-container">
         <button id="mic-btn" class="ctrl-btn" onclick="toggleMic()">
@@ -304,7 +305,7 @@ var QUALITY_PRESETS={
     uhd:{label:'UHD',icon:'💎',className:'q-uhd',kbpsText:'32 kbps',audioBitrate:32000,videoBitrate:1200000,scaleDown:1.0,width:1280,height:720,fps:30}
 };
 
-var P=parseQueryParams(location.search),roomId=(P.room||'123').replace(/[^a-zA-Z0-9_-]/g,''),role=P.role==='caller'?'caller':'receiver',callType=P.type==='video'?'video':'audio',initialCallType=P.type==='video'?'video':'audio',myName=P.name||'User',peerName=P.peerName||'Connecting...',customReturnUrl=P.returnUrl||P.back||P.chatUrl||'';
+var P=parseQueryParams(location.search),roomId=(P.room||'123').replace(/[^a-zA-Z0-9_-]/g,''),role=P.role==='caller'?'caller':'receiver',callType=P.type==='video'?'video':'audio',myName=P.name||'User',peerName=P.peerName||'Connecting...',customReturnUrl=P.returnUrl||P.back||P.chatUrl||'';
 (function(){try{
     var sp=localStorage.getItem('vault_active_peer_name')||sessionStorage.getItem('vault_active_peer_name')||'';
     var ss=localStorage.getItem('vault_active_my_name')||sessionStorage.getItem('vault_active_my_name')||'';
@@ -374,135 +375,192 @@ function createMandatoryTurnIcePromise(){
 }
 var _iceReadyPromise=createMandatoryTurnIcePromise();
 
-var _diagStart=Date.now(),_diagMarks={},_diagShown=false,_diagExchangeTimer=null,_lastRemoteDiag=null,_diagStateHistory=[],_diagStatsSnapshot={updatedAt:0,items:[]},_diagPollTimer=null;
-var _diagStatsHistory=[],_diagStatsAggregate={samples:0,groups:{}},_diagErrors=[],_diagLifecycleEvents=[],_diagRenderStats={local:{frames:0,lastAt:0},remote:{frames:0,lastAt:0}},_diagRenderWatchStarted={local:false,remote:false},_diagLastStatsRaw={};
-function diagError(where,err){var e={at:Date.now(),where:where,name:err&&err.name||'Error',message:err&&err.message||String(err||'Unknown error'),constraint:err&&err.constraint||'N/A'};_diagErrors.push(e);if(_diagErrors.length>100)_diagErrors.shift();}
-function diagWatchVideoFrames(which,el){if(!el||_diagRenderWatchStarted[which])return;_diagRenderWatchStarted[which]=true;function tick(now,meta){_diagRenderStats[which].frames++;_diagRenderStats[which].lastAt=Date.now();if(which==='remote'&&!_diagMarks.remoteRendered)diagMark('remoteRendered');if(which==='local'&&!_diagMarks.localRendered)diagMark('localRendered');if(el.requestVideoFrameCallback&&!callEnded){try{el.requestVideoFrameCallback(tick)}catch(e){diagError(which+' video-frame callback',e)}}}if(typeof el.requestVideoFrameCallback==='function'){try{el.requestVideoFrameCallback(tick)}catch(e){diagError(which+' video-frame callback',e)}}}
-function diagVideoElementStats(el,which){if(!el)return {present:false};var q=null;try{if(typeof el.getVideoPlaybackQuality==='function')q=el.getVideoPlaybackQuality()}catch(e){}return {present:true,paused:!!el.paused,ended:!!el.ended,readyState:el.readyState,networkState:el.networkState,videoWidth:el.videoWidth,videoHeight:el.videoHeight,currentTime:el.currentTime,webkitDecodedFrameCount:el.webkitDecodedFrameCount,webkitDroppedFrameCount:el.webkitDroppedFrameCount,playbackQuality:q?{totalVideoFrames:q.totalVideoFrames,droppedVideoFrames:q.droppedVideoFrames, corruptedVideoFrames:q.corruptedVideoFrames}:null,requestVideoFrameCallbackSupported:typeof el.requestVideoFrameCallback==='function',observedRenderedFrames:_diagRenderStats[which].frames,lastRenderedAt:diagStamp(_diagRenderStats[which].lastAt)};}
-function diagMarkEvent(name,detail){var k='event_'+name;if(!_diagMarks[k])diagMark(k);_diagLifecycleEvents.push({at:Date.now(),event:name,detail:detail||'N/A'});if(_diagLifecycleEvents.length>100)_diagLifecycleEvents.shift()}
-function diagMark(k){if(!_diagMarks[k]){_diagMarks[k]=Date.now();diagRender()}}
-function diagDelta(a,b){var x=_diagMarks[a],y=_diagMarks[b];return x&&y&&y>=x?((y-x)/1000).toFixed(2)+'s':'N/A'}
-function diagStamp(ms){return ms?new Date(ms).toLocaleString():'N/A'}
-function diagRender(){var el=document.getElementById('connect-timing');if(!el)return;var parts=['Mic/cam '+diagDelta('mediaStart','media'),'ICE setup '+diagDelta('iceStart','ice'),'Peer ready '+diagDelta('peerStart','peer'),'Data open '+diagDelta('dataStart','data'),'Accept '+(_diagMarks.accept?new Date(_diagMarks.accept).toLocaleTimeString():'N/A'),'Call→ICE '+diagDelta('call','checking'),'ICE check→OK '+diagDelta('checking','connected'),'ICE OK→Stream '+diagDelta('connected','stream')];el.style.display='block';el.innerText=parts.join('  |  ')}
-function diagTrackState(t){return !t?'NOT PRESENT':(t.readyState==='live'?'LIVE':'ENDED')+(t.enabled?' / ENABLED':' / DISABLED')+(t.muted?' / MUTED':'')}
-function diagSafe(v){return (v===undefined||v===null||v==='')?'N/A':String(v)}
-var _diagTrackEventHistory=[],_diagObservedTrackIds={};
-function diagObserveTracks(){var pc=activeCall&&activeCall.peerConnection,all=[];function add(a,where){(a||[]).forEach(function(t){if(t)all.push({track:t,where:where})})}add(localStream&&localStream.getTracks?localStream.getTracks():[],'local-stream');try{if(pc&&pc.getSenders)pc.getSenders().forEach(function(x){add([x.track],'sender')});if(pc&&pc.getReceivers)pc.getReceivers().forEach(function(x){add([x.track],'receiver')})}catch(e){}all.forEach(function(o){var t=o.track;if(_diagObservedTrackIds[t.id])return;_diagObservedTrackIds[t.id]=true;function record(ev){_diagTrackEventHistory.push({at:Date.now(),event:ev,kind:t.kind,trackId:t.id,source:o.where,readyState:t.readyState,enabled:t.enabled,muted:t.muted});if(_diagTrackEventHistory.length>120)_diagTrackEventHistory.shift()}record('observed');['mute','unmute','ended'].forEach(function(ev){try{t.addEventListener(ev,function(){record(ev)})}catch(e){}})})}
-function diagStageTable(t){var defs=[['Call initiated','call','Caller starts outbound call'],['Accept received','accept',role==='caller'?'Caller-side accept signal observed (normally received by caller)':'Incoming call accepted / accept signal observed'],['Media request started','mediaStart','getUserMedia request begins'],['Media ready','media','Local media initialization completed'],['ICE configuration started','iceStart','ICE setup begins'],['ICE gathering complete','ice','ICE gathering/setup promise completed'],['Peer creation started','peerStart','PeerConnection creation begins'],['Peer ready','peer','PeerConnection setup completed'],['Data channel creation requested','dataStart','Data channel connect/create requested'],['Data channel open','data','Data channel open event observed'],['ICE checking','checking','ICE state entered checking'],['ICE connected','connected','ICE connected/completed observed'],['Peer connection connected','pcConnected','PeerConnection connected observed'],['Remote media stream','stream','Remote stream received']];var rows=[],prev=null;defs.forEach(function(d){var at=_diagMarks[d[1]]||0,delta=at&&prev&&at>=prev?((at-prev)/1000).toFixed(3)+'s':'N/A';rows.push({event:d[0],time:at?diagStamp(at):'N/A',elapsedSincePreviousObservedEvent:delta,status:at?'OBSERVED':'NOT OBSERVED',meaning:d[2],reason:at?'Event timestamp captured':(d[1]==='accept'&&role==='caller'?'No accept event recorded in this browser context':d[1]==='checking'&&_diagMarks.connected?'ICE connected was observed, but checking transition was not captured':'Not emitted, not reached, or unavailable in this browser')});if(at&&(!prev||at>=prev))prev=at});return rows}
-function diagTrackDetails(t){if(!t)return 'none';var o={kind:t.kind,id:t.id,readyState:t.readyState,enabled:t.enabled,muted:t.muted,contentHint:t.contentHint||'N/A'};try{if(t.getSettings)o.settings=t.getSettings();if(t.getCapabilities)o.capabilities=t.getCapabilities()}catch(e){o.detailsError=e.message||String(e)}return o}
-function diagPermission(name){try{if(!navigator.permissions||!navigator.permissions.query)return Promise.resolve('UNSUPPORTED');return navigator.permissions.query({name:name}).then(function(x){return x.state}).catch(function(){return 'UNAVAILABLE'})}catch(e){return Promise.resolve('UNAVAILABLE')}}
-var _diagPermissions={microphone:'CHECKING',camera:'CHECKING'};
-diagPermission('microphone').then(function(v){_diagPermissions.microphone=v});diagPermission('camera').then(function(v){_diagPermissions.camera=v});
-function diagPollStates(){diagObserveTracks();var pc=activeCall&&activeCall.peerConnection;if(!pc)return;var state=[pc.connectionState||'unknown',pc.iceConnectionState||'unknown',pc.iceGatheringState||'unknown',pc.signalingState||'unknown'].join('|');var last=_diagStateHistory.length?_diagStateHistory[_diagStateHistory.length-1].state:'';if(state!==last){_diagStateHistory.push({at:Date.now(),state:state});if(_diagStateHistory.length>80)_diagStateHistory.shift();if(pc.iceConnectionState==='checking')diagMark('checking');if(pc.iceConnectionState==='connected'||pc.iceConnectionState==='completed')diagMark('connected');if(pc.connectionState==='connected')diagMark('pcConnected');if(pc.connectionState==='failed'||pc.iceConnectionState==='failed')diagMark('failed');if(pc.connectionState==='disconnected'||pc.iceConnectionState==='disconnected')diagMark('disconnected')}}
-function diagSampleStats(){var pc=activeCall&&activeCall.peerConnection;if(!pc||typeof pc.getStats!=='function')return;try{pc.getStats(null).then(function(report){var a=[],raw={};report.forEach(function(x){if(x.type==='inbound-rtp'||x.type==='outbound-rtp'||x.type==='media-source'||x.type==='track'){raw[x.id||x.type+'_'+(x.kind||'')]=x}if((x.type==='inbound-rtp'||x.type==='outbound-rtp')&&!x.isRemote){a.push({id:x.id, mid:x.mid, rid:x.rid, ssrc:x.ssrc, type:x.type,kind:x.kind||x.mediaType||'unknown',ssrc:x.ssrc,bytes:x.bytesReceived!==undefined?x.bytesReceived:x.bytesSent,packets:x.packetsReceived!==undefined?x.packetsReceived:x.packetsSent,packetsLost:x.packetsLost,jitter:x.jitter, audioLevel:x.audioLevel,totalAudioEnergy:x.totalAudioEnergy,framesReceived:x.framesReceived,framesSent:x.framesSent,framesDecoded:x.framesDecoded,framesEncoded:x.framesEncoded,framesDropped:x.framesDropped,framesPerSecond:x.framesPerSecond,frameWidth:x.frameWidth,frameHeight:x.frameHeight,frameHeightSent:x.frameHeightSent,frameWidthSent:x.frameWidthSent,keyFramesDecoded:x.keyFramesDecoded,keyFramesEncoded:x.keyFramesEncoded,totalDecodeTime:x.totalDecodeTime,totalEncodeTime:x.totalEncodeTime,qpSum:x.qpSum,freezeCount:x.freezeCount,totalFreezesDuration:x.totalFreezesDuration,qualityLimitationReason:x.qualityLimitationReason,qualityLimitationDurations:x.qualityLimitationDurations, nackCount:x.nackCount,pliCount:x.pliCount,firCount:x.firCount,codecId:x.codecId,transportId:x.transportId})}else if(x.type==='media-source'){a.push({type:x.type,kind:x.kind,trackIdentifier:x.trackIdentifier, width:x.width,height:x.height,frames:x.frames,framesPerSecond:x.framesPerSecond, audioLevel:x.audioLevel,totalAudioEnergy:x.totalAudioEnergy})}else if(x.type==='track'){a.push({type:x.type,kind:x.kind,trackIdentifier:x.trackIdentifier,remoteSource:x.remoteSource,ended:x.ended, framesReceived:x.framesReceived,framesSent:x.framesSent,framesCaptured:x.framesCaptured,framesDecoded:x.framesDecoded,framesDropped:x.framesDropped, audioLevel:x.audioLevel,totalAudioEnergy:x.totalAudioEnergy})}if(x.type==='candidate-pair'&&(x.selected||x.nominated&&x.state==='succeeded'))a.push({type:'selected-candidate-pair',state:x.state,localCandidateId:x.localCandidateId,remoteCandidateId:x.remoteCandidateId,currentRoundTripTime:x.currentRoundTripTime,availableOutgoingBitrate:x.availableOutgoingBitrate,availableIncomingBitrate:x.availableIncomingBitrate,bytesSent:x.bytesSent,bytesReceived:x.bytesReceived,requestsReceived:x.requestsReceived,responsesReceived:x.responsesReceived,consentRequestsSent:x.consentRequestsSent})});var now=Date.now(),flat=[];Object.keys(raw).forEach(function(k){var x=raw[k];flat.push({id:x.id,type:x.type,kind:x.kind||x.mediaType||'unknown',timestamp:x.timestamp,frames:x.frames,framesPerSecond:x.framesPerSecond,framesCaptured:x.framesCaptured,framesSent:x.framesSent,framesReceived:x.framesReceived,framesEncoded:x.framesEncoded,framesDecoded:x.framesDecoded,framesDropped:x.framesDropped,bytesSent:x.bytesSent,bytesReceived:x.bytesReceived,packetsSent:x.packetsSent,packetsReceived:x.packetsReceived,frameWidth:x.frameWidth||x.width,frameHeight:x.frameHeight||x.height,qualityLimitationReason:x.qualityLimitationReason})});_diagStatsSnapshot={updatedAt:now,items:a,raw:flat};diagAccumulateStats(a);_diagStatsHistory.push({at:now,items:a});if(_diagStatsHistory.length>5)_diagStatsHistory.shift();_diagLastStatsRaw=raw}).catch(function(e){_diagStatsSnapshot={updatedAt:Date.now(),error:e.message||String(e),items:[]};diagError('RTCPeerConnection.getStats',e)})}catch(e){_diagStatsSnapshot={updatedAt:Date.now(),error:e.message||String(e),items:[]};diagError('RTCPeerConnection.getStats',e)}}
-function diagAccumulateStats(items){
-    _diagStatsAggregate.samples++;
-    (items||[]).forEach(function(x){
-        var key=(x.type||'unknown')+'|'+(x.kind||'unknown')+'|'+(x.id||x.trackIdentifier||'primary');
-        var g=_diagStatsAggregate.groups[key]||(_diagStatsAggregate.groups[key]={type:x.type||'unknown',kind:x.kind||'unknown',id:x.id||'N/A',samples:0,values:{},first:{},last:{},latest:{}});
-        g.samples++;g.latest={};
-        Object.keys(x).forEach(function(k){var v=x[k];if(v===undefined||v===null)return;if(typeof v==='number'&&isFinite(v)){var z=g.values[k]||(g.values[k]={sum:0,count:0,min:v,max:v});z.sum+=v;z.count++;z.min=Math.min(z.min,v);z.max=Math.max(z.max,v);if(g.first[k]===undefined)g.first[k]=v;g.last[k]=v;g.latest[k]=v;}else if(['qualityLimitationReason','state','codecId'].indexOf(k)>=0){g.latest[k]=v;}});
+var _diagStart=Date.now(),_diagMarks={},_diagShown=false;
+
+/* ===== ON-DEMAND DIAGNOSTICS ONLY: no polling, no call setup hooks ===== */
+var _combinedDiagRequestId=null,_combinedDiagLocal=null,_combinedDiagRemote=null,_combinedDiagWaitTimer=null;
+function diagValue(v){return (v===undefined||v===null||v==='')?'N/A':String(v)}
+function diagTrackSummary(t){
+    if(!t)return 'NOT PRESENT';
+    return (t.readyState==='live'?'LIVE':'ENDED')+
+        (t.enabled?' / ENABLED':' / DISABLED')+
+        (t.muted?' / MUTED':'');
+}
+function diagCollectSnapshot(){
+    var pc=activeCall&&activeCall.peerConnection;
+    var audio=localStream&&localStream.getAudioTracks?localStream.getAudioTracks():[];
+    var video=localStream&&localStream.getVideoTracks?localStream.getVideoTracks():[];
+    var senders=[],receivers=[],stats=[];
+    try{
+        if(pc&&pc.getSenders)pc.getSenders().forEach(function(s){
+            if(s.track)senders.push({kind:s.track.kind,state:diagTrackSummary(s.track)});
+        });
+        if(pc&&pc.getReceivers)pc.getReceivers().forEach(function(s){
+            if(s.track)receivers.push({kind:s.track.kind,state:diagTrackSummary(s.track)});
+        });
+    }catch(e){}
+    var snap={
+        at:new Date().toISOString(),role:role,callMode:(callType==='video'?'VIDEO CALL':'AUDIO CALL'),
+        device:{ua:navigator.userAgent||'N/A',platform:navigator.platform||'N/A',
+            androidUA:(typeof androidVer!=='undefined'?androidVer:'N/A'),
+            chrome:(typeof chromeVer!=='undefined'?chromeVer:'N/A'),
+            browser:(typeof isColorOSBrowser!=='undefined'&&isColorOSBrowser?'ColorOS Browser':'Browser/UA not verified')},
+        peer:peer?(peer.destroyed?'destroyed':(peer.open?'open':'starting')):'none',
+        pc:pc?(pc.connectionState||'unknown'):'N/A',
+        ice:pc?(pc.iceConnectionState||'unknown'):'N/A',
+        gathering:pc?(pc.iceGatheringState||'unknown'):'N/A',
+        signaling:pc?(pc.signalingState||'unknown'):'N/A',
+        mic:audio.length?audio.map(diagTrackSummary).join(', '):'NOT PRESENT',
+        camera:callType!=='video'?'N/A (audio call)':(video.length?video.map(diagTrackSummary).join(', '):'NOT PRESENT'),
+        senders:senders,receivers:receivers,
+        localVideoElement:typeof localVideo!=='undefined'&&localVideo?{
+            present:true,paused:localVideo.paused,width:localVideo.videoWidth,height:localVideo.videoHeight,
+            currentTime:localVideo.currentTime
+        }:{present:false},
+        remoteVideoElement:typeof remoteVideo!=='undefined'&&remoteVideo?{
+            present:true,paused:remoteVideo.paused,width:remoteVideo.videoWidth,height:remoteVideo.videoHeight,
+            currentTime:remoteVideo.currentTime
+        }:{present:false},
+        audioPlayback:typeof remoteAudio!=='undefined'&&remoteAudio?{
+            present:true,paused:remoteAudio.paused,muted:remoteAudio.muted,volume:remoteAudio.volume
+        }:{present:false},
+        timing:{media:diagDelta('mediaStart','media'),iceSetup:diagDelta('iceStart','ice'),
+            peerReady:diagDelta('peerStart','peer'),dataChannel:diagDelta('dataStart','data'),
+            callToIce:diagDelta('call','checking'),iceToStream:diagDelta('connected','stream')},
+        statsAvailable:!!(pc&&typeof pc.getStats==='function'),stats:[],statsError:null,
+        errorsCaptured:'This on-demand build does not claim uncollected browser errors as empty or present.'
+    };
+    if(!pc||typeof pc.getStats!=='function')return Promise.resolve(snap);
+    return pc.getStats(null).then(function(report){
+        report.forEach(function(x){
+            if(x.isRemote)return;
+            if(x.type==='inbound-rtp'||x.type==='outbound-rtp'){
+                stats.push({type:x.type,kind:x.kind||x.mediaType||'unknown',
+                    bytesSent:x.bytesSent,bytesReceived:x.bytesReceived,
+                    packetsSent:x.packetsSent,packetsReceived:x.packetsReceived,
+                    packetsLost:x.packetsLost,jitter:x.jitter,
+                    framesSent:x.framesSent,framesReceived:x.framesReceived,
+                    framesEncoded:x.framesEncoded,framesDecoded:x.framesDecoded,
+                    framesDropped:x.framesDropped,framesPerSecond:x.framesPerSecond,
+                    frameWidth:x.frameWidth,frameHeight:x.frameHeight,
+                    qualityLimitationReason:x.qualityLimitationReason});
+            }else if(x.type==='media-source'){
+                stats.push({type:x.type,kind:x.kind||'unknown',width:x.width,height:x.height,
+                    frames:x.frames,framesPerSecond:x.framesPerSecond,
+                    audioLevel:x.audioLevel,totalAudioEnergy:x.totalAudioEnergy});
+            }else if(x.type==='track'){
+                stats.push({type:x.type,kind:x.kind||'unknown',remoteSource:x.remoteSource,
+                    ended:x.ended,framesReceived:x.framesReceived,framesSent:x.framesSent,
+                    framesCaptured:x.framesCaptured,framesDecoded:x.framesDecoded,framesDropped:x.framesDropped});
+            }else if(x.type==='candidate-pair'&&(x.selected||x.nominated&&x.state==='succeeded')){
+                stats.push({type:'selected-candidate-pair',state:x.state,
+                    rttSeconds:x.currentRoundTripTime,
+                    availableOutgoingBitrate:x.availableOutgoingBitrate,
+                    availableIncomingBitrate:x.availableIncomingBitrate,
+                    bytesSent:x.bytesSent,bytesReceived:x.bytesReceived});
+            }
+        });
+        snap.stats=stats;snap.statsCapturedAt=new Date().toISOString();return snap;
+    }).catch(function(e){snap.statsError=(e&&e.name?e.name+': ':'')+(e&&e.message?e.message:String(e));return snap});
+}
+function diagFindings(x){
+    var issues=[],notes=[],pc=x.pc,ice=x.ice;
+    if(pc==='failed'||ice==='failed')issues.push('Peer/ICE connection FAILED');
+    else if(pc==='disconnected'||ice==='disconnected')issues.push('Peer/ICE currently DISCONNECTED (may recover; inspect state and timing)');
+    else if(pc==='connected'||ice==='connected'||ice==='completed')notes.push('Peer/ICE connected');
+    else notes.push('Connection state is '+diagValue(pc)+' / '+diagValue(ice)+'; not enough evidence to call it failed');
+    if(x.mic==='NOT PRESENT'||String(x.mic).indexOf('ENDED')>=0)issues.push('Local microphone track missing or ended');
+    if(x.callMode==='VIDEO CALL'){
+        if(x.camera==='NOT PRESENT'||String(x.camera).indexOf('ENDED')>=0)issues.push('Local camera track missing or ended');
+        var out=x.stats.filter(function(s){return s.type==='outbound-rtp'&&s.kind==='video'});
+        var inc=x.stats.filter(function(s){return s.type==='inbound-rtp'&&s.kind==='video'});
+        if(out.length&&out.every(function(s){return s.framesSent===0&&s.packetsSent===0;}))
+            issues.push('Video sender reports zero encoded/sent frames and packets in this snapshot');
+        if(inc.length&&inc.every(function(s){return s.framesDecoded===0;}))
+            issues.push('Inbound video reports zero decoded frames in this snapshot');
+        if(x.remoteVideoElement&&x.remoteVideoElement.present&&x.remoteVideoElement.width===0)
+            notes.push('Remote video element currently has 0x0 dimensions; correlate with inbound RTP stats');
+    }
+    if(!issues.length)notes.push('No direct failure proven by this snapshot; user-perceived audio/video still needs a real test');
+    notes.push('Audio level 0 is not treated as microphone failure; silence or no speech can produce 0');
+    if(x.callMode==='AUDIO CALL')notes.push('Camera N/A is expected in an audio call');
+    if(x.statsError)notes.push('getStats unavailable/error: '+x.statsError);
+    return {issues:issues,notes:notes};
+}
+function diagFormatOne(title,x){
+    if(!x)return title+': REPORT NOT RECEIVED';
+    var f=diagFindings(x),out=[
+        '=== '+title+' ===',
+        'Role / Call: '+diagValue(x.role)+' / '+diagValue(x.callMode)+' | Captured: '+diagValue(x.at),
+        'Device: '+diagValue(x.device.ua)+' | Platform: '+diagValue(x.device.platform)+' | Android UA: '+diagValue(x.device.androidUA)+' | Chrome UA: '+diagValue(x.device.chrome),
+        'Connection: Peer='+diagValue(x.peer)+' | PC='+diagValue(x.pc)+' | ICE='+diagValue(x.ice)+' | Gathering='+diagValue(x.gathering)+' | Signaling='+diagValue(x.signaling),
+        'Tracks: Mic='+diagValue(x.mic)+' | Camera='+diagValue(x.camera),
+        'Sender tracks: '+JSON.stringify(x.senders)+' | Receiver tracks: '+JSON.stringify(x.receivers)
+    ];
+    if(x.callMode==='VIDEO CALL')out.push('Video elements: local='+JSON.stringify(x.localVideoElement)+' | remote='+JSON.stringify(x.remoteVideoElement));
+    out.push('Audio playback: '+JSON.stringify(x.audioPlayback));
+    out.push('Setup timing: '+JSON.stringify(x.timing));
+    out.push('WebRTC stats snapshot: '+JSON.stringify(x.stats));
+    out.push('Stats error: '+diagValue(x.statsError));
+    out.push('DIAGNOSTIC FINDINGS: '+(f.issues.length?f.issues.join(' | '):'None proven'));
+    out.push('NOTES: '+f.notes.join(' | '));
+    return out.join('\n');
+}
+function renderCombinedDiagnostics(){
+    var el=document.getElementById('diag-panel-report');if(!el)return;
+    var caller=(_combinedDiagLocal&&_combinedDiagLocal.role==='caller')?_combinedDiagLocal:
+        ((_combinedDiagRemote&&_combinedDiagRemote.role==='caller')?_combinedDiagRemote:null);
+    var receiver=(_combinedDiagLocal&&_combinedDiagLocal.role==='receiver')?_combinedDiagLocal:
+        ((_combinedDiagRemote&&_combinedDiagRemote.role==='receiver')?_combinedDiagRemote:null);
+    var unknown=(!_combinedDiagRemote?'સામેના ફોનનો રિપોર્ટ મળ્યો નથી. બંને ફોનમાં કોલ ચાલુ અને Data Channel ખુલ્લો હોવો જોઈએ.':'');
+    el.innerText='TWO-DEVICE CALL DIAGNOSTIC REPORT\nGenerated: '+new Date().toLocaleString()+
+        '\\n\\n'+diagFormatOne('CALLER',caller)+'\\n\\n'+diagFormatOne('RECEIVER',receiver)+
+        (unknown?'\n\nSTATUS: '+unknown:'');
+}
+function captureCombinedDiagnostics(){
+    var status=document.getElementById('diag-panel-status');
+    _combinedDiagLocal=null;_combinedDiagRemote=null;
+    _combinedDiagRequestId=String(Date.now())+'-'+String(Math.floor(Math.random()*1000000));
+    if(status)status.innerText='બંને ફોનમાંથી એક વખત snapshot લેવામાં આવે છે…';
+    renderCombinedDiagnostics();
+    diagCollectSnapshot().then(function(snap){
+        _combinedDiagLocal=snap;renderCombinedDiagnostics();
+        if(dataConn&&dataConn.open){
+            try{dataConn.send({type:'DIAG_REQUEST',requestId:_combinedDiagRequestId});}
+            catch(e){if(status)status.innerText='Remote request મોકલી શકાયો નથી: '+(e.message||e);}
+            _combinedDiagWaitTimer=setTimeout(function(){
+                if(!_combinedDiagRemote&&status)status.innerText='આ ફોનનો રિપોર્ટ તૈયાર છે; સામેના ફોનનો જવાબ મળ્યો નથી. Data Channel/remote page તપાસો.';
+                renderCombinedDiagnostics();
+            },3500);
+        }else if(status)status.innerText='આ ફોનનો રિપોર્ટ તૈયાર છે; Data Channel ખુલ્લો નથી, એટલે સામેનો રિપોર્ટ મેળવી શકાયો નથી.';
+        renderCombinedDiagnostics();
     });
 }
-function diagBuildStatsSummary(){
-    var counterFields=['bytes','packets','packetsLost','frames','framesSent','framesReceived','framesEncoded','framesDecoded','framesDropped','nackCount','pliCount','firCount'];
-    var out=[];Object.keys(_diagStatsAggregate.groups).forEach(function(key){var g=_diagStatsAggregate.groups[key],avg={},range={},delta={};Object.keys(g.values).forEach(function(k){var v=g.values[k];if(counterFields.indexOf(k)>=0){delta[k]=g.first[k]!==undefined&&g.last[k]!==undefined?g.last[k]-g.first[k]:'N/A';}else{avg[k]=v.count?Number((v.sum/v.count).toFixed(4)):'N/A';range[k]={min:Number(v.min.toFixed(4)),max:Number(v.max.toFixed(4))};}});out.push({type:g.type,kind:g.kind,samples:g.samples,average:avg,minMax:range,counterChangeDuringCall:delta,latest:g.latest});});
-    return {scope:'Entire observed call since diagnostics initialization',sampleCount:_diagStatsAggregate.samples,streams:out,note:'Numeric averages/min-max use every successful sample during this call. Counter changes are last minus first observed value; unsupported/null metrics are excluded, never treated as zero.'};
-}
-function buildLocalDiagReport(){
-    var pc=activeCall&&activeCall.peerConnection,la=localStream&&localStream.getAudioTracks?localStream.getAudioTracks():[],lv=localStream&&localStream.getVideoTracks?localStream.getVideoTracks():[],ra=[],rv=[],sa=[],sv=[],ua=navigator.userAgent||'';
-    try{if(pc&&pc.getSenders)pc.getSenders().forEach(function(x){if(x.track&&x.track.kind==='audio')sa.push(x.track);if(x.track&&x.track.kind==='video')sv.push(x.track)});if(pc&&pc.getReceivers)pc.getReceivers().forEach(function(x){if(x.track&&x.track.kind==='audio')ra.push(x.track);if(x.track&&x.track.kind==='video')rv.push(x.track)})}catch(e){}
-    function states(a){return a.length?a.map(diagTrackState).join(', '):'NOT PRESENT'}
-    var videoMode=initialCallType==='video',cameraLabel=!videoMode?'N/A (Audio call)':(isVideoOff?'OFF (User disabled)':'ON / available');
-    var timing={callStarted:diagStamp(_diagMarks.call||_diagStart),stages:diagStageTable(),mediaStart:diagStamp(_diagMarks.mediaStart),mediaReady:diagStamp(_diagMarks.media),iceStart:diagStamp(_diagMarks.iceStart),iceGatheringComplete:diagStamp(_diagMarks.ice),peerStart:diagStamp(_diagMarks.peerStart),peerReady:diagStamp(_diagMarks.peer),dataStart:diagStamp(_diagMarks.dataStart),dataOpen:diagStamp(_diagMarks.data),accepted:diagStamp(_diagMarks.accept),checking:diagStamp(_diagMarks.checking),iceConnected:diagStamp(_diagMarks.connected),streamReceived:diagStamp(_diagMarks.stream),pcConnected:diagStamp(_diagMarks.pcConnected),failed:diagStamp(_diagMarks.failed),disconnected:diagStamp(_diagMarks.disconnected),failedReason:(pc&&pc.connectionState==='failed')?'PeerConnection state failed':(pc&&pc.iceConnectionState==='failed')?'ICE connection state failed':'N/A',micCamDuration:diagDelta('mediaStart','media'),iceSetupDuration:diagDelta('iceStart','ice'),peerDuration:diagDelta('peerStart','peer'),dataDuration:diagDelta('dataStart','data'),callToIceDuration:diagDelta('call','checking'),iceCheckToOkDuration:diagDelta('checking','connected'),iceOkToStreamDuration:diagDelta('connected','stream')};
-    var conn=navigator.connection||navigator.mozConnection||navigator.webkitConnection||{};
-    var dev={userAgent:ua,platform:navigator.platform,vendor:navigator.vendor,language:navigator.language,languages:navigator.languages,timezone:(function(){try{return Intl.DateTimeFormat().resolvedOptions().timeZone}catch(e){return 'N/A'}})(),screen:(screen.width+'x'+screen.height+' @ '+(window.devicePixelRatio||1)+'x'),viewport:(window.innerWidth+'x'+window.innerHeight),hardwareConcurrency:navigator.hardwareConcurrency,deviceMemory:navigator.deviceMemory,maxTouchPoints:navigator.maxTouchPoints,online:navigator.onLine,visibilityState:document.visibilityState,documentFocused:document.hasFocus?document.hasFocus():'N/A',cookieEnabled:navigator.cookieEnabled,secureContext:window.isSecureContext,connection:{type:conn.type,effectiveType:conn.effectiveType,downlink:conn.downlink,rtt:conn.rtt,saveData:conn.saveData},androidVersion:androidVer||'N/A',chromeMajor:chromeVer||'N/A',colorOSBrowser:isColorOSBrowser,mediaDevicesSupported:!!navigator.mediaDevices,getUserMediaSupported:!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia),webRTCsupported:!!window.RTCPeerConnection,permissions:_diagPermissions};
-    var audioEl=remoteAudio,videoEl=remoteVideo;
-    var localTracks={audio:la.map(diagTrackDetails),video:lv.map(diagTrackDetails),sendAudio:sa.map(diagTrackDetails),receiveAudio:ra.map(diagTrackDetails),sendVideo:sv.map(diagTrackDetails),receiveVideo:rv.map(diagTrackDetails)};
-    return {at:Date.now(),startedAt:_diagStart,reportTime:new Date().toISOString(),role:role,callMode:videoMode?'VIDEO CALL':'AUDIO CALL',cameraMode:cameraLabel,device:dev,legacy:!!isLegacyDevice,peer:peer?(peer.destroyed?'destroyed':(peer.open?'open':'starting')):'none',pc:pc?(pc.connectionState||'unknown'):'none',ice:pc?(pc.iceConnectionState||'unknown'):'none',iceGathering:pc?(pc.iceGatheringState||'unknown'):'none',signaling:pc?(pc.signalingState||'unknown'):'none',mic:states(la),camera:states(lv),sentAudio:states(sa),receivedAudio:states(ra),sentVideo:states(sv),receivedVideo:states(rv),tracks:localTracks,playback:{audioPresent:!!audioEl,audioPaused:audioEl?audioEl.paused:'N/A',audioMuted:audioEl?audioEl.muted:'N/A',audioVolume:audioEl?audioEl.volume:'N/A',audioReadyState:audioEl?audioEl.readyState:'N/A',audioSrcObject:!!(audioEl&&audioEl.srcObject),localVideo:diagVideoElementStats(localVideo,'local'),remoteVideo:diagVideoElementStats(videoEl,'remote')},videoPipeline:{apiSupport:{getStats:!!(pc&&pc.getStats),mediaSourceStats:!!(_diagStatsSnapshot.raw&&_diagStatsSnapshot.raw.some(function(x){return x.type==='media-source'})),trackStats:!!(_diagStatsSnapshot.raw&&_diagStatsSnapshot.raw.some(function(x){return x.type==='track'})),requestVideoFrameCallback:!!(videoEl&&videoEl.requestVideoFrameCallback),getVideoPlaybackQuality:!!(videoEl&&videoEl.getVideoPlaybackQuality),note:'Some browsers do not expose every WebRTC stat; unavailable values are marked N/A and must not be interpreted as zero.'},firstLocalFrameAt:diagStamp(_diagMarks.localRendered),firstRemoteFrameAt:diagStamp(_diagMarks.remoteRendered),captureStats:(_diagStatsSnapshot.raw||[]).filter(function(x){return x.type==='media-source'||x.type==='track'}),senderReceiverStats:(_diagStatsSnapshot.raw||[]).filter(function(x){return x.type==='outbound-rtp'||x.type==='inbound-rtp'}),statsSummary:diagBuildStatsSummary(_diagStatsHistory),sampleCount:_diagStatsHistory.length,renderCounters:{local:_diagRenderStats.local,remote:_diagRenderStats.remote}},dataChannel:{present:!!dataConn,open:!!(dataConn&&dataConn.open),state:dataConn&&dataConn._dc?dataConn._dc.readyState:(dataConn&&dataConn.open?'open':'N/A')},route:($('txt-route')&&$('txt-route').innerText)||'unknown',muted:!!isMuted,timing:timing,trackEvents:_diagTrackEventHistory.slice(),stateHistory:_diagStateHistory.slice(),errors:_diagErrors.slice(),lifecycleEvents:_diagLifecycleEvents.slice(),stats:_diagStatsSnapshot};
-}
-function renderCombinedDiag(){
-    var el=$('combined-peer-diagnostics'),panel=$('diag-panel-report');if(!el)return;
-    var l=buildLocalDiagReport(),r=_lastRemoteDiag;
-    function lines(x){
-        if(!x)return 'રિપોર્ટ મળ્યો નથી (Data Channel ખુલ્યા પછી દેખાશે)';
-        var t=x.timing||{},d=x.device||{},pb=x.playback||{},st=x.stats||{},vp=x.videoPipeline||{},summary=vp.statsSummary||{};
-        var issues=[];
-        function norm(v){return v===undefined||v===null?'':String(v).trim().toLowerCase()}
-        function addIssue(condition,msg){if(condition)issues.push(msg)}
-        function trackList(kind){var a=x.tracks&&x.tracks[kind];return Array.isArray(a)?a:[]}
-        function hasLiveTrack(kind){return trackList(kind).some(function(q){return q&&norm(q.readyState)==='live'})}
-        function hasEndedTrack(kind){return trackList(kind).length>0&&trackList(kind).every(function(q){return !q||norm(q.readyState)==='ended'})}
-        var pcState=norm(x.pc),iceState=norm(x.ice),callMode=norm(x.callMode),videoCall=callMode==='video call';
-        // A connected state is success. Unknown/missing values are reported as unavailable, not as failure.
-        addIssue(pcState==='failed'||pcState==='closed','PeerConnection state: '+diagSafe(x.pc));
-        addIssue(iceState==='failed','ICE state failed');
-        addIssue(!trackList('audio').length||hasEndedTrack('audio'),'સ્થાનિક microphone track ગેરહાજર અથવા ended છે');
-        if(videoCall && norm(x.cameraMode).indexOf('off')!==0){
-            addIssue(!trackList('video').length||hasEndedTrack('video'),'સ્થાનિક camera track ગેરહાજર અથવા ended છે');
-            var outV=(st.items||[]).filter(function(z){return z&&z.type==='outbound-rtp'&&norm(z.kind)==='video'});
-            var inV=(st.items||[]).filter(function(z){return z&&z.type==='inbound-rtp'&&norm(z.kind)==='video'});
-            var sourceV=(vp.captureStats||[]).filter(function(z){return z&&z.type==='media-source'&&norm(z.kind)==='video'});
-            function knownZero(v,k){return v&&typeof v[k]==='number'&&isFinite(v[k])&&v[k]===0}
-            function knownPositive(v,k){return v&&typeof v[k]==='number'&&isFinite(v[k])&&v[k]>0}
-            var sourceFramesKnown=sourceV.some(function(z){return typeof z.frames==='number'&&isFinite(z.frames)});
-            var sourceFramesPositive=sourceV.some(function(z){return knownPositive(z,'frames')});
-            var sourceFramesZero=sourceFramesKnown&&!sourceFramesPositive;
-            var outboundCountersKnown=outV.some(function(z){return typeof z.framesEncoded==='number'||typeof z.framesSent==='number'||typeof z.packets==='number'});
-            var outboundPositive=outV.some(function(z){return knownPositive(z,'framesEncoded')||knownPositive(z,'framesSent')||knownPositive(z,'packets')});
-            var outboundZero=outV.length>0&&outboundCountersKnown&&!outboundPositive;
-            if(sourceFramesZero&&outboundZero&&hasLiveTrack('video'))issues.push('Camera track LIVE છે, પરંતુ capture/source frames અને outbound encode/send બંને શૂન્ય છે');
-            else if(sourceFramesPositive&&outboundZero)issues.push('Camera source frames મળે છે, પરંતુ outbound WebRTC encode/send શરૂ થયું નથી');
-            var inboundKnown=inV.some(function(z){return typeof z.framesReceived==='number'||typeof z.framesDecoded==='number'||typeof z.packets==='number'});
-            var inboundPositive=inV.some(function(z){return knownPositive(z,'framesReceived')||knownPositive(z,'framesDecoded')||knownPositive(z,'packets')});
-            if(inV.length&&inboundKnown&&!inboundPositive)issues.push('Remote video RTP receive counters શૂન્ય છે');
-            else if(inV.some(function(z){return knownPositive(z,'framesReceived')})&&inV.every(function(z){return typeof z.framesDecoded==='number'&&z.framesDecoded===0}))issues.push('Remote video packets/frames receive થયા છે, પરંતુ decode counter શૂન્ય છે');
-            if(pb.remoteVideo&&pb.remoteVideo.present&&pb.remoteVideo.videoWidth===0&&pb.remoteVideo.observedRenderedFrames===0&&inV.some(function(z){return knownPositive(z,'framesDecoded')}))issues.push('Video decode થયું છે, પરંતુ remote video element પર render/frame dimensions મળ્યા નથી');
-        }
-        addIssue(Array.isArray(x.errors)&&x.errors.length>0,'કૅપ્ચર/મીડિયા/WebRTC errors નોંધાયા છે: '+x.errors.length);
-        var out=['ROLE: '+diagSafe(x.role)+' | CALL: '+diagSafe(x.callMode)+' | TIME: '+diagStamp(x.at),
-        'DEVICE: '+diagSafe(d.userAgent)+' | Platform: '+diagSafe(d.platform)+' | Android(UA-derived): '+diagSafe(d.androidVersion)+' | Chrome: '+diagSafe(d.chromeMajor),
-        'NETWORK (browser estimate): type='+diagSafe(d.connection&&d.connection.type)+' effective='+diagSafe(d.connection&&d.connection.effectiveType)+' downlink='+diagSafe(d.connection&&d.connection.downlink)+'Mbps rtt='+diagSafe(d.connection&&d.connection.rtt)+'ms saveData='+diagSafe(d.connection&&d.connection.saveData),
-        'CONNECTION: Peer='+diagSafe(x.peer)+' PC='+diagSafe(x.pc)+' ICE='+diagSafe(x.ice)+' Gathering='+diagSafe(x.iceGathering)+' Signaling='+diagSafe(x.signaling)+' | Route='+diagSafe(x.route),
-        'MEDIA: Mic='+diagSafe(x.mic)+' | Camera='+diagSafe(x.camera)+' | SendAudio='+diagSafe(x.sentAudio)+' | RecvAudio='+diagSafe(x.receivedAudio)];
-        if(x.callMode==='VIDEO CALL')out.push('VIDEO: Send='+diagSafe(x.sentVideo)+' | Receive='+diagSafe(x.receivedVideo)+' | Local render frames='+(pb.localVideo?diagSafe(pb.localVideo.observedRenderedFrames):'N/A')+' | Remote render frames='+(pb.remoteVideo?diagSafe(pb.remoteVideo.observedRenderedFrames):'N/A')+' | Remote size='+(pb.remoteVideo?(diagSafe(pb.remoteVideo.videoWidth)+'x'+diagSafe(pb.remoteVideo.videoHeight)):'N/A'));
-        out.push('PLAYBACK: Audio element present='+diagSafe(pb.audioPresent)+' paused='+diagSafe(pb.audioPaused)+' muted='+diagSafe(pb.audioMuted)+' volume='+diagSafe(pb.audioVolume));
-        out.push('SETUP TIMING: media='+diagSafe(t.micCamDuration)+' ICE gathering='+diagSafe(t.iceSetupDuration)+' peer='+diagSafe(t.peerDuration)+' data channel='+diagSafe(t.dataDuration)+' ICE-to-stream='+diagSafe(t.iceOkToStreamDuration));
-        out.push('DIAGNOSTIC FINDINGS: '+(issues.length?issues.join(' | '):'No direct failure detected in the captured snapshot; user-perceived quality still requires a real call test.'));
-        out.push('WEBRTC MEASUREMENTS (whole observed call; '+diagSafe(summary.sampleCount)+' samples): '+JSON.stringify(summary.streams||[]));
-        out.push('ERRORS: '+JSON.stringify((x.errors||[]).slice(-10)));
-        out.push('LIMITATIONS: statsApi='+!!(st.updatedAt)+' | network API values browser-dependent | UA OS is not verified hardware identity | N/A is not zero');
-        return out.join('\n');
-    }
-    var report='TWO-DEVICE CALL DIAGNOSTIC SUMMARY v5\nReport generated: '+new Date().toLocaleString()+' ('+(Intl.DateTimeFormat().resolvedOptions().timeZone||'local time')+')\n\nઆ ફોન ('+(role==='caller'?'Caller':'Receiver')+'):\n'+lines(l)+'\n\nસામેનો ફોન ('+(r&&r.role==='caller'?'Caller':'Receiver')+'):\n'+lines(r);
-    el.innerText=report;
-    if(panel)panel.innerText=report;
-}
-function openDiagnosticsPanel(){
-    renderCombinedDiag();
-    var p=$('diag-panel');if(p)p.classList.add('open');
-}
-function closeDiagnosticsPanel(){
-    var p=$('diag-panel');if(p)p.classList.remove('open');
-}
-function toggleCallDiagnostics(){
-    var el=$('combined-peer-diagnostics'),btn=$('diag-toggle-btn');if(!el||!btn)return;
-    var hidden=el.style.display==='none';el.style.display=hidden?'block':'none';btn.innerText=hidden?'Hide report':'Show report';
-}
-function copyCallDiagnostics(){
-    renderCombinedDiag();
-    var el=$('diag-panel-report'),status=$('diag-panel-status');if(!el)return;
+function copyCombinedDiagnostics(){
+    renderCombinedDiagnostics();
+    var el=document.getElementById('diag-panel-report'),status=document.getElementById('diag-panel-status');
+    if(!el)return;
     var report=el.innerText;
-    function done(){if(status)status.innerText='Report copied. Paste it into ChatGPT; no screenshots or personal photos needed.';}
+    function done(){if(status)status.innerText='Combined report copied.';}
     function fallback(){
-        var ta=document.createElement('textarea');ta.value=report;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.left='-9999px';ta.style.top='0';document.body.appendChild(ta);ta.select();ta.setSelectionRange(0,ta.value.length);
-        try{var ok=document.execCommand('copy');if(ok)done();else if(status)status.innerText='Copy unavailable. Select and copy the report text manually.';}catch(e){if(status)status.innerText='Copy unavailable. Select and copy the report text manually.';}
+        var ta=document.createElement('textarea');ta.value=report;ta.setAttribute('readonly','');
+        ta.style.position='fixed';ta.style.left='-9999px';document.body.appendChild(ta);
+        ta.select();ta.setSelectionRange(0,ta.value.length);
+        try{if(document.execCommand('copy'))done();else if(status)status.innerText='Copy unavailable; select report text manually.';}
+        catch(e){if(status)status.innerText='Copy unavailable; select report text manually.';}
         document.body.removeChild(ta);
     }
-    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(report).then(done).catch(fallback);}else{fallback();}
+    if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(report).then(done).catch(fallback);
+    else fallback();
 }
-function startDiagExchange(){if(_diagExchangeTimer)clearInterval(_diagExchangeTimer);if(_diagPollTimer)clearInterval(_diagPollTimer);_diagPollTimer=setInterval(function(){diagPollStates();diagSampleStats();diagWatchVideoFrames('local',localVideo);diagWatchVideoFrames('remote',remoteVideo)},1000);diagPollStates();diagSampleStats();renderCombinedDiag();_diagExchangeTimer=setInterval(function(){if(callEnded){clearInterval(_diagExchangeTimer);_diagExchangeTimer=null;if(_diagPollTimer){clearInterval(_diagPollTimer);_diagPollTimer=null}return}var report=buildLocalDiagReport();sendDataSafe({type:'DIAG_REPORT',report:report});renderCombinedDiag()},2000);sendDataSafe({type:'DIAG_REPORT',report:buildLocalDiagReport()});}
-function diagMediaRender(){renderCombinedDiag();var el=document.getElementById('track-diagnostics');if(!el)return;function state(t){return !t?'none':(t.readyState==='live'?'live':'ended')+(t.enabled?'+on':'+off')+(t.muted?'+muted':'')}var lv=localStream&&localStream.getVideoTracks?localStream.getVideoTracks():[],la=localStream&&localStream.getAudioTracks?localStream.getAudioTracks():[],pc=activeCall&&activeCall.peerConnection,sv=[],rv=[],remote=remoteVideo&&remoteVideo.srcObject,ev=remote&&remote.getVideoTracks?remote.getVideoTracks():[];try{if(pc&&pc.getSenders)pc.getSenders().forEach(function(x){if(x.track&&x.track.kind==='video')sv.push(x.track)});if(pc&&pc.getReceivers)pc.getReceivers().forEach(function(x){if(x.track&&x.track.kind==='video')rv.push(x.track)})}catch(e){}function states(a){return a.length?a.map(state).join(','):'none'}el.style.display='block';el.innerText='Local cam: '+states(lv)+' | Mic: '+states(la)+' | Sent video: '+states(sv)+' | Received video: '+states(rv)+' | Display video: '+states(ev)}
+function openDiagnosticsPanel(){var p=document.getElementById('diag-panel');if(p)p.classList.add('open');}
+function closeDiagnosticsPanel(){var p=document.getElementById('diag-panel');if(p)p.classList.remove('open');}
+/* ===== END ON-DEMAND DIAGNOSTICS ===== */
+
+function diagMark(k){if(!_diagMarks[k]){_diagMarks[k]=Date.now();diagRender()}}
+function diagDelta(a,b){var x=_diagMarks[a],y=_diagMarks[b];return x&&y&&y>=x?((y-x)/1000).toFixed(1)+'s':'…'}
+function diagRender(){var el=document.getElementById('connect-timing');if(!el)return;var parts=['Mic/cam '+diagDelta('mediaStart','media'),'ICE setup '+diagDelta('iceStart','ice'),'Peer ready '+diagDelta('peerStart','peer'),'Data open '+diagDelta('dataStart','data'),'Accept '+(_diagMarks.accept?new Date(_diagMarks.accept).toLocaleTimeString():'…'),'Call→ICE '+diagDelta('call','checking'),'ICE check→OK '+diagDelta('checking','connected'),'ICE OK→Stream '+diagDelta('connected','stream')];el.style.display='block';el.innerText=parts.join('  |  ')}
+function diagMediaRender(){var el=document.getElementById('track-diagnostics');if(!el)return;function state(t){return !t?'none':(t.readyState==='live'?'live':'ended')+(t.enabled?'+on':'+off')+(t.muted?'+muted':'')}var lv=localStream&&localStream.getVideoTracks?localStream.getVideoTracks():[],la=localStream&&localStream.getAudioTracks?localStream.getAudioTracks():[],pc=activeCall&&activeCall.peerConnection,sv=[],rv=[],remote=remoteVideo&&remoteVideo.srcObject,ev=remote&&remote.getVideoTracks?remote.getVideoTracks():[];try{if(pc&&pc.getSenders)pc.getSenders().forEach(function(x){if(x.track&&x.track.kind==='video')sv.push(x.track)});if(pc&&pc.getReceivers)pc.getReceivers().forEach(function(x){if(x.track&&x.track.kind==='video')rv.push(x.track)})}catch(e){}function states(a){return a.length?a.map(state).join(','):'none'}el.style.display='block';el.innerText='Local cam: '+states(lv)+' | Mic: '+states(la)+' | Sent video: '+states(sv)+' | Received video: '+states(rv)+' | Display video: '+states(ev)}
 diagMark('page');var _browserDiag=$('browser-capabilities');if(_browserDiag){_browserDiag.innerText=(isColorOSBrowser?'ColorOS Browser':'Browser')+' | '+(isLegacyDevice?'Compatibility mode':'Modern WebRTC mode')+' | '+(window.RTCPeerConnection?'WebRTC':'No WebRTC')+' | '+(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia?'Camera API':'No Camera API')}setInterval(diagMediaRender,1000);
 var currentStep='STEP1_PREWARM',_stepEnteredAt=Date.now(),_step3AttemptCount=0,_receiverHasAccepted=false;
 function setStep(s){if(currentStep!==s){currentStep=s;_stepEnteredAt=Date.now()}}
@@ -785,9 +843,6 @@ function selectNoiseMode(targetMode,isSilent){
     });
 }
 function acquireBestSupportedAudio(videoConstraints){
-    /* Legacy Android/Oppo path: request the plain microphone stream first.
-       Never replace a failed microphone with a silent track; a two-way call
-       must not be reported ready unless a real live audio track was captured. */
     if(isLegacyDevice&&!_noiseModeManuallySelected&&(!currentMicId||currentMicId==='default')){
         return getUserMediaWithTimeout({audio:true,video:videoConstraints||false},15000).then(function(s){
             noiseMode='off';updateNoiseUI();return s;
@@ -828,12 +883,6 @@ function finalizeLocalStream(){
         if(vt[j].readyState==='live')hasLiveCam=true;
     }
     _hasRealCameraStream=hasLiveCam;
-    if(!hasLiveMic){
-        var micErr=new Error('A live microphone track is required for a two-way call');
-        micErr.name='MicrophoneUnavailableError';
-        setStatusMessage('Microphone unavailable — check permission and try again','err');
-        throw micErr;
-    }
     if(callType==='video'&&vt.length>0){
         try{var fs=vt[0].getSettings?vt[0].getSettings():{};if(fs.facingMode)_cameraFacing=fs.facingMode}catch(e){}
         applyCallView();
@@ -896,7 +945,8 @@ function initMedia(){
     if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
         var noCam=new Error('Camera access unavailable. Open this call page over HTTPS and allow Camera permission.');
         noCam.name='NotSupportedError';
-        setStatusMessage('Camera/Microphone API unavailable — use HTTPS and allow permissions','err');
+        setStatusMessage('Camera requires HTTPS + browser permission','err');
+        if(callType!=='video'&&!localStream)localStream=createSilentFallbackStream();
         return Promise.reject(noCam);
     }
 
@@ -924,12 +974,10 @@ function initMedia(){
                     try{vs.getTracks().forEach(function(t){if(tracks.indexOf(t)<0)t.stop()})}catch(e){}
                     try{as.getTracks().forEach(function(t){if(tracks.indexOf(t)<0)t.stop()})}catch(e){}
                     return finalizeLocalStream();
-                }).catch(function(micErr){
-                    try{vs.getTracks().forEach(function(t){t.stop()})}catch(e){}
-                    localStream=null;
+                }).catch(function(){
+                    localStream=new MediaStream(videoTracks);
                     _micFallbackActive=false;
-                    setStatusMessage('Microphone unavailable — video call cannot send your voice','err');
-                    throw micErr||new Error('Microphone unavailable');
+                    return finalizeLocalStream();
                 });
             }).catch(function(cameraErr){
                 var why=(cameraErr&&cameraErr.name==='NotAllowedError')?'Camera permission denied':
@@ -941,24 +989,21 @@ function initMedia(){
                 return acquireBestSupportedAudio(false).then(function(as){
                     callType='audio';applyCallView();
                     return adoptAudioCapture(as);
-                }).catch(function(micErr){
-                    localStream=null;
-                    setStatusMessage('Microphone unavailable — check OPPO microphone permission','err');
-                    throw micErr||new Error('Microphone unavailable');
+                }).catch(function(){
+                    if(!localStream)localStream=createSilentFallbackStream();
+                    return finalizeLocalStream();
                 });
             });
         });
     }else{
-        p=acquireBestSupportedAudio(false).then(function(s){return adoptAudioCapture(s)}).catch(function(firstMicErr){
-            return getUserMediaWithTimeout({audio:true,video:false},15000).then(function(bs){noiseMode='off';updateNoiseUI();return adoptAudioCapture(bs)}).catch(function(secondMicErr){
-                localStream=null;
-                setStatusMessage('Microphone unavailable — check permission and retry','err');
-                throw secondMicErr||firstMicErr||new Error('Microphone unavailable');
+        p=acquireBestSupportedAudio(false).then(function(s){return adoptAudioCapture(s)}).catch(function(){
+            return getUserMediaWithTimeout({audio:true,video:false},15000).then(function(bs){noiseMode='off';updateNoiseUI();return adoptAudioCapture(bs)}).catch(function(){
+                if(!localStream)localStream=createSilentFallbackStream();return finalizeLocalStream();
             });
         });
     }
 
-    _mediaInitPromise=p.then(function(res){_mediaInitPromise=null;diagMark('media');return res},function(err){_mediaInitPromise=null;diagMark('media');diagError('getUserMedia / media initialization',err);setStatusMessage((err&&err.message)||'Camera or microphone could not start','err');throw err});
+    _mediaInitPromise=p.then(function(res){_mediaInitPromise=null;diagMark('media');return res},function(err){_mediaInitPromise=null;diagMark('media');setStatusMessage((err&&err.message)||'Camera or microphone could not start','err');throw err});
     return _mediaInitPromise;
 }
 function sendDataSafe(p){if(dataConn&&dataConn.open){try{dataConn.send(p);return true}catch(e){}}return false}
@@ -982,7 +1027,7 @@ function setupDataConn(tc){
         diagMark('data');_dataConnStartedAt=0;
         if(dataConn&&dataConn!==tc&&dataConn.open){try{tc.close()}catch(e){}return}
         if(dataConn&&dataConn!==tc)try{dataConn.close()}catch(e){}dataConn=tc;
-        sendDataSafe({type:'NAME',name:myName});sendDataSafe({type:'QUALITY_MODE',mode:qualityMode,ts:_modeUpdatedAt});startDiagExchange();
+        sendDataSafe({type:'NAME',name:myName});sendDataSafe({type:'QUALITY_MODE',mode:qualityMode,ts:_modeUpdatedAt});
         if(role==='receiver'&&isCallAcceptedByMe){setStep('STEP2_WAIT_ACCEPT');sendDataSafe({type:'CALL_ACCEPTED'})}
         else if(role==='caller'&&!isCallConnected()){setStep('STEP3_MEDIA_JOIN');if(!activeCall)initiateSingleCall()}
     });
@@ -990,7 +1035,17 @@ function setupDataConn(tc){
         if(!d||typeof d!=='object')return;
         if(d.type==='CALL_ACCEPTED'){diagMark('accept');if(role==='caller'){_receiverHasAccepted=true;if(!_callEverConnected&&!callTimerInterval)setStatusMessage('Connecting...','');if(!isCallConnected()&&!activeCall){setStep('STEP3_MEDIA_JOIN');initiateSingleCall()}}}
         else if(d.type==='NAME'){acceptRemoteName(d.name)}
-        else if(d.type==='DIAG_REPORT'&&d.report&&typeof d.report==='object'){_lastRemoteDiag=d.report;renderCombinedDiag()}
+        else if(d.type==='DIAG_REQUEST'&&d.requestId){
+            diagCollectSnapshot().then(function(report){
+                sendDataSafe({type:'DIAG_RESPONSE',requestId:d.requestId,report:report});
+            });
+        }
+        else if(d.type==='DIAG_RESPONSE'&&d.requestId===_combinedDiagRequestId&&d.report&&typeof d.report==='object'){
+            _combinedDiagRemote=d.report;
+            if(_combinedDiagWaitTimer){clearTimeout(_combinedDiagWaitTimer);_combinedDiagWaitTimer=null;}
+            renderCombinedDiagnostics();
+            var ds=document.getElementById('diag-panel-status');if(ds)ds.innerText='બંને ફોનના રિપોર્ટ મળી ગયા.';
+        }
         else if(d.type==='QUALITY_MODE')syncQualityFromRemote(d.mode,d.ts);
         else if(d.type==='VIDEO_REFRESH_REQUEST')refreshLocalVideoTrack(true);
         else if(d.type==='MODE')syncQualityFromRemote(d.active?'hd':'sd',d.ts);
@@ -998,8 +1053,8 @@ function setupDataConn(tc){
         else if(d.type==='PING'){if(d.qMode)syncQualityFromRemote(d.qMode,d.modeTs);sendDataSafe({type:'PONG',ts:d.ts,qMode:qualityMode,modeTs:_modeUpdatedAt})}
         else if(d.type==='PONG'&&d.qMode)syncQualityFromRemote(d.qMode,d.modeTs);
     });
-    tc.on('close',function(){diagMarkEvent('dataChannelClosed','Data channel closed');if(dataConn===tc){dataConn=null;_dataConnStartedAt=0}});
-    tc.on('error',function(err){diagError('DataChannel error',err);if(dataConn===tc){dataConn=null;_dataConnStartedAt=0}});
+    tc.on('close',function(){if(dataConn===tc){dataConn=null;_dataConnStartedAt=0}});
+    tc.on('error',function(){if(dataConn===tc){dataConn=null;_dataConnStartedAt=0}});
 }
 
 function initiateSingleCall(){
@@ -1019,6 +1074,7 @@ function startApp(){
     _appStarting=true;setStep('STEP1_PREWARM');
 
     var shouldRequestMediaNow=(role==='caller')||isCallAcceptedByMe;
+    if(!localStream)localStream=createSilentFallbackStream();
     var mediaReady=shouldRequestMediaNow?initMedia():Promise.resolve(true);
     mediaReady.then(function(){
         _mediaReadyDone=true;
@@ -1040,7 +1096,7 @@ function startApp(){
                 initiateSingleCall();
             }
         }
-    }).catch(function(){_mediaReadyDone=false;});
+    }).catch(function(){_mediaReadyDone=true;});
 
     diagMark('iceStart');
     _iceReadyPromise.then(function(ice){
@@ -1074,7 +1130,7 @@ function startApp(){
             setupCall(call);
         });
         peer.on('error',function(err){
-            diagError('PeerJS peer error',err);var t=err&&err.type?err.type:'';
+            var t=err&&err.type?err.type:'';
             if(t==='browser-incompatible'){setStatusMessage('Browser Unsupported for Calls','err');return}
             if(t==='unavailable-id'){setStatusMessage('Reconnecting ID...','warn');_peerReady=false;try{if(peer&&!peer.destroyed)peer.destroy()}catch(e){}peer=null;setStep('STEP1_PREWARM')}
             else if(t==='peer-unavailable'){if(!_callEverConnected)setStatusMessage('Ringing...','')}
@@ -1237,9 +1293,6 @@ function setupCall(call){
     var pc=call.peerConnection;
     if(pc){
         addPcListener(pc,'iceconnectionstatechange',function(){_onIceState(call)});
-        addPcListener(pc,'icegatheringstatechange',function(){diagMarkEvent('iceGathering_'+pc.iceGatheringState)});
-        addPcListener(pc,'signalingstatechange',function(){diagMarkEvent('signaling_'+pc.signalingState)});
-        addPcListener(pc,'connectionstatechange',function(){if(pc.connectionState==='failed')diagError('PeerConnection failed',{name:'ConnectionState',message:'connectionState=failed; inspect ICE candidate and stats history'});});
         addPcListener(pc,'connectionstatechange',function(){if(!callEnded&&(pc.connectionState==='connected'||pc.connectionState==='failed'||pc.connectionState==='disconnected'))_onIceState(call)});
         addPcListener(pc,'track',function(ev){
             diagMediaRender();
@@ -1258,7 +1311,7 @@ function setupCall(call){
         addPcListener(pc,'addstream',function(ev){if(ev&&ev.stream)_handleConnectedStream(call,ev.stream)});
     }
     call.on('stream',function(rs){diagMediaRender();_handleConnectedStream(call,rs)});
-    call.on('error',function(err){diagError('PeerJS media call error',err);if(activeCall===call&&!callEnded){activeCall=null;_gotRemoteStream=false;setStep('STEP3_MEDIA_JOIN')}});
+    call.on('error',function(){if(activeCall===call&&!callEnded){activeCall=null;_gotRemoteStream=false;setStep('STEP3_MEDIA_JOIN')}});
     call.on('close',function(){if(activeCall===call&&!callEnded){activeCall=null;_gotRemoteStream=false;if(callTimerInterval){clearInterval(callTimerInterval);callTimerInterval=null}setStatusMessage(role==='caller'?'Reconnecting...':'Waiting...','warn');setStep('STEP3_MEDIA_JOIN')}});
 }
 
@@ -1376,7 +1429,7 @@ function endCall(byRemote){
     if(!byRemote)sendDataSafe({type:'END_CALL'});
     try{stopBackgroundEngine()}catch(e){}try{stopMediaSession()}catch(e){}
     if(_stepLoopTimer)clearInterval(_stepLoopTimer);if(_audioPlayTimer)clearInterval(_audioPlayTimer);if(_statsTimer)clearInterval(_statsTimer);if(callTimerInterval)clearInterval(callTimerInterval);
-    _stepLoopTimer=_audioPlayTimer=_statsTimer=callTimerInterval=null;if(_diagExchangeTimer){clearInterval(_diagExchangeTimer);_diagExchangeTimer=null;}
+    _stepLoopTimer=_audioPlayTimer=_statsTimer=callTimerInterval=null;
     /* Close every call resource explicitly before leaving the call page. */
     try{if(activeCall)activeCall.close()}catch(e){}
     activeCall=null;
