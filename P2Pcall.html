@@ -213,7 +213,18 @@ if(!window.RTCIceCandidate)window.RTCIceCandidate=window.webkitRTCIceCandidate||
 var _pcProto=window.RTCPeerConnection&&window.RTCPeerConnection.prototype;
 var isLegacyDevice=!(navigator.mediaDevices&&typeof navigator.mediaDevices.getUserMedia==='function'&&window.RTCPeerConnection&&window.MediaStream&&_pcProto&&typeof _pcProto.addTrack==='function'&&typeof _pcProto.getSenders==='function');
 
-function attachStreamToElement(el,stream){if(!el)return;try{if('srcObject' in el){if(el.srcObject!==stream){el.srcObject=stream;if(typeof el.load==='function')el.load()}}else if(window.URL&&window.URL.createObjectURL){el.src=stream?window.URL.createObjectURL(stream):''}}catch(e){}}
+function attachStreamToElement(el,stream){
+    if(!el)return;
+    try{
+        if('srcObject' in el){
+            if(el.srcObject!==stream)el.srcObject=stream;
+        }else if(window.URL&&window.URL.createObjectURL){
+            if(el._p2pObjectUrl){try{window.URL.revokeObjectURL(el._p2pObjectUrl)}catch(e){}}
+            el._p2pObjectUrl=stream?window.URL.createObjectURL(stream):'';
+            el.src=el._p2pObjectUrl;
+        }
+    }catch(e){}
+}
 function hasAttachedStream(el){return!!(el&&(el.srcObject||el.src))}
 function addPcListener(pc,ev,fn){if(!pc)return;if(typeof pc.addEventListener==='function')pc.addEventListener(ev,fn);else{var p='on'+ev,prev=pc[p];pc[p]=function(e){if(typeof prev==='function')prev.call(pc,e);fn(e)}}}
 
@@ -341,7 +352,7 @@ function diagMark(k){if(!_diagMarks[k]){_diagMarks[k]=Date.now();diagRender()}}
 function diagDelta(a,b){var x=_diagMarks[a],y=_diagMarks[b];return x&&y&&y>=x?((y-x)/1000).toFixed(1)+'s':'…'}
 function diagRender(){var el=document.getElementById('connect-timing');if(!el)return;var parts=['Mic/cam '+diagDelta('mediaStart','media'),'ICE setup '+diagDelta('iceStart','ice'),'Peer ready '+diagDelta('peerStart','peer'),'Data open '+diagDelta('dataStart','data'),'Accept '+(_diagMarks.accept?new Date(_diagMarks.accept).toLocaleTimeString():'…'),'Call→ICE '+diagDelta('call','checking'),'ICE check→OK '+diagDelta('checking','connected'),'ICE OK→Stream '+diagDelta('connected','stream')];el.style.display='block';el.innerText=parts.join('  |  ')}
 function diagMediaRender(){var el=document.getElementById('track-diagnostics');if(!el)return;function state(t){return !t?'none':(t.readyState==='live'?'live':'ended')+(t.enabled?'+on':'+off')+(t.muted?'+muted':'')}var lv=localStream&&localStream.getVideoTracks?localStream.getVideoTracks():[],la=localStream&&localStream.getAudioTracks?localStream.getAudioTracks():[],pc=activeCall&&activeCall.peerConnection,sv=[],rv=[],remote=remoteVideo&&remoteVideo.srcObject,ev=remote&&remote.getVideoTracks?remote.getVideoTracks():[];try{if(pc&&pc.getSenders)pc.getSenders().forEach(function(x){if(x.track&&x.track.kind==='video')sv.push(x.track)});if(pc&&pc.getReceivers)pc.getReceivers().forEach(function(x){if(x.track&&x.track.kind==='video')rv.push(x.track)})}catch(e){}function states(a){return a.length?a.map(state).join(','):'none'}el.style.display='block';el.innerText='Local cam: '+states(lv)+' | Mic: '+states(la)+' | Sent video: '+states(sv)+' | Received video: '+states(rv)+' | Display video: '+states(ev)}
-diagMark('page');var _browserDiag=$('browser-capabilities');if(_browserDiag){_browserDiag.innerText=(isColorOSBrowser?'ColorOS Browser':'Browser')+' | '+(isLegacyDevice?'Compatibility mode':'Modern WebRTC mode')+' | '+(window.RTCPeerConnection?'WebRTC':'No WebRTC')+' | '+(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia?'Camera API':'No Camera API')}setInterval(function(){if(!callEnded)diagMediaRender()},2000);
+diagMark('page');var _browserDiag=$('browser-capabilities');if(_browserDiag){_browserDiag.innerText=(isColorOSBrowser?'ColorOS Browser':'Browser')+' | '+(isLegacyDevice?'Compatibility mode':'Modern WebRTC mode')+' | '+(window.RTCPeerConnection?'WebRTC':'No WebRTC')+' | '+(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia?'Camera API':'No Camera API')}setInterval(diagMediaRender,1000);
 var currentStep='STEP1_PREWARM',_stepEnteredAt=Date.now(),_step3AttemptCount=0,_receiverHasAccepted=false;
 function setStep(s){if(currentStep!==s){currentStep=s;_stepEnteredAt=Date.now()}}
 
@@ -952,9 +963,8 @@ function refreshLocalVideoTrack(byRemote){
     var now=Date.now();
     if(now-_lastLocalVideoRefreshAt<12000)return;
     var tracks=localStream.getVideoTracks?localStream.getVideoTracks():[],oldTrack=tracks[0];
-    /* An ended camera track must also be replaceable. The previous live-only
-       guard made the onended recovery callback a no-op on affected browsers. */
     if(oldTrack&&oldTrack.readyState==='live'&&!oldTrack.enabled)return;
+    if(!oldTrack&&_localVideoRecoveryCount>=3)return;
     _localVideoRefreshBusy=true;_lastLocalVideoRefreshAt=now;
     var q=QUALITY_PRESETS[qualityMode]||QUALITY_PRESETS.sd;
     var vc=isLegacyDevice?true:{facingMode:{ideal:_cameraFacing||'user'},width:{ideal:q.width},height:{ideal:q.height},frameRate:{ideal:q.fps}};
@@ -971,14 +981,11 @@ function refreshLocalVideoTrack(byRemote){
             for(var i=0;i<ss.length;i++){
                 if(ss[i].track&&ss[i].track.kind==='video'){sender=ss[i];break}
             }
-            /* Some mobile engines clear sender.track after camera failure.
-               Match the sender through its video transceiver when possible. */
             if(!sender&&pc.getTransceivers){
                 var tx=pc.getTransceivers();
                 for(var z=0;z<tx.length;z++){
-                    if(tx[z].sender&&tx[z].receiver&&tx[z].receiver.track&&tx[z].receiver.track.kind==='video'){
-                        sender=tx[z].sender;break;
-                    }
+                    var rt=tx[z].receiver&&tx[z].receiver.track;
+                    if(tx[z].sender&&rt&&rt.kind==='video'){sender=tx[z].sender;break}
                 }
             }
         }
@@ -1192,42 +1199,17 @@ function returnToOriginalChat(){
     if(!customReturnUrl&&!ref&&window.history.length>1){try{window.history.back()}catch(e){}setTimeout(function(){window.location.replace(tu)},120);return}
     window.location.replace(tu);
 }
-var _returningToChat=false;
 function endCall(byRemote){
-    if(callEnded){
-        if(!_returningToChat){_returningToChat=true;returnToOriginalChat()}
-        return;
-    }
-    /* Send the final signal while the DataConnection is still open. */
+    if(callEnded){returnToOriginalChat();return}
+    callEnded=true;hideCallNotification();setStatusMessage(byRemote?'Call Ended by Peer':'Call Ended','');if(_remoteFrameWatchTimer){clearInterval(_remoteFrameWatchTimer);_remoteFrameWatchTimer=null;}
     if(!byRemote)sendDataSafe({type:'END_CALL'});
-    callEnded=true;
-    hideCallNotification();
-    setStatusMessage(byRemote?'Call Ended by Peer':'Call Ended','');
-    if(_remoteFrameWatchTimer){clearInterval(_remoteFrameWatchTimer);_remoteFrameWatchTimer=null;}
-    try{stopBackgroundEngine()}catch(e){}
-    try{stopMediaSession()}catch(e){}
-    if(_stepLoopTimer)clearInterval(_stepLoopTimer);
-    if(_audioPlayTimer)clearInterval(_audioPlayTimer);
-    if(_statsTimer)clearInterval(_statsTimer);
-    if(callTimerInterval)clearInterval(callTimerInterval);
+    try{stopBackgroundEngine()}catch(e){}try{stopMediaSession()}catch(e){}
+    if(_stepLoopTimer)clearInterval(_stepLoopTimer);if(_audioPlayTimer)clearInterval(_audioPlayTimer);if(_statsTimer)clearInterval(_statsTimer);if(callTimerInterval)clearInterval(callTimerInterval);
     _stepLoopTimer=_audioPlayTimer=_statsTimer=callTimerInterval=null;
-    /* Close both PeerJS channels explicitly before destroying the Peer. */
-    var oldCall=activeCall,oldData=dataConn,oldPeer=peer;
-    activeCall=null;dataConn=null;peer=null;_peerReady=false;
-    try{if(oldCall)oldCall.close()}catch(e){}
-    try{if(oldData)oldData.close()}catch(e){}
-    try{
-        if(localStream){
-            var tr=localStream.getTracks();
-            for(var i=0;i<tr.length;i++){try{tr[i].onended=null;tr[i].onmute=null;tr[i].stop()}catch(e){}}
-        }
-    }catch(e){}
-    try{if(remoteVideo){remoteVideo.pause();remoteVideo.srcObject=null}}catch(e){}
-    try{if(remoteAudio){remoteAudio.pause();remoteAudio.srcObject=null}}catch(e){}
-    try{if(localVideo){localVideo.pause();localVideo.srcObject=null}}catch(e){}
-    localStream=null;_mediaInitPromise=null;_gotRemoteStream=false;_mediaReadyDone=false;
-    try{if(oldPeer&&!oldPeer.destroyed)oldPeer.destroy()}catch(e){}
-    if(!_returningToChat){_returningToChat=true;setTimeout(returnToOriginalChat,180)}
+    try{if(activeCall)activeCall.close()}catch(e){}
+    try{if(localStream){var tr=localStream.getTracks();for(var i=0;i<tr.length;i++)tr[i].stop()}}catch(e){}
+    try{if(peer&&!peer.destroyed)peer.destroy()}catch(e){}
+    setTimeout(returnToOriginalChat,60);
 }
 startApp();
 </script>
