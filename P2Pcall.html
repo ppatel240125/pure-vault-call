@@ -1210,9 +1210,19 @@ function endCall(byRemote){
     try{stopBackgroundEngine()}catch(e){}try{stopMediaSession()}catch(e){}
     if(_stepLoopTimer)clearInterval(_stepLoopTimer);if(_audioPlayTimer)clearInterval(_audioPlayTimer);if(_statsTimer)clearInterval(_statsTimer);if(callTimerInterval)clearInterval(callTimerInterval);
     _stepLoopTimer=_audioPlayTimer=_statsTimer=callTimerInterval=null;
+    /* Close every call resource explicitly before leaving the call page. */
     try{if(activeCall)activeCall.close()}catch(e){}
-    try{if(localStream){var tr=localStream.getTracks();for(var i=0;i<tr.length;i++)tr[i].stop()}}catch(e){}
+    activeCall=null;
+    try{if(dataConn){dataConn.close()} }catch(e){}
+    dataConn=null;_dataConnStartedAt=0;
+    try{if(localStream){var tr=localStream.getTracks();for(var i=0;i<tr.length;i++){try{tr[i].onended=null;tr[i].onmute=null;tr[i].stop()}catch(x){}}}}catch(e){}
+    localStream=null;
+    /* Detach media elements so the ended call cannot retain old stream references. */
+    try{if(localVideo){localVideo.pause();localVideo.srcObject=null}}catch(e){}
+    try{if(remoteVideo){remoteVideo.pause();remoteVideo.srcObject=null}}catch(e){}
+    try{if(remoteAudio){remoteAudio.pause();remoteAudio.srcObject=null}}catch(e){}
     try{if(peer&&!peer.destroyed)peer.destroy()}catch(e){}
+    peer=null;_peerReady=false;_receiverHasAccepted=false;_gotRemoteStream=false;
     setTimeout(returnToOriginalChat,60);
 }
 startApp();
