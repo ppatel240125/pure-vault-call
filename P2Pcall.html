@@ -427,19 +427,39 @@ function renderCombinedDiag(){
     function lines(x){
         if(!x)return 'રિપોર્ટ મળ્યો નથી (Data Channel ખુલ્યા પછી દેખાશે)';
         var t=x.timing||{},d=x.device||{},pb=x.playback||{},st=x.stats||{},vp=x.videoPipeline||{},summary=vp.statsSummary||{};
-        var issues=[];function addIssue(ok,msg){if(!ok)issues.push(msg)}
-        addIssue(x.pc==='connected','PeerConnection connected નથી: '+diagSafe(x.pc));
-        addIssue(x.ice!=='connected'&&x.ice!=='completed','ICE connected નથી: '+diagSafe(x.ice));
-        addIssue(x.mic==='NOT PRESENT'||String(x.mic).indexOf('ENDED')>=0,'સ્થાનિક microphone track ઉપલબ્ધ/જીવંત નથી');
-        if(x.callMode==='VIDEO CALL'){
-            addIssue(x.camera==='NOT PRESENT'||String(x.camera).indexOf('ENDED')>=0,'સ્થાનિક camera track ઉપલબ્ધ/જીવંત નથી');
-            var outV=(st.items||[]).filter(function(z){return z.type==='outbound-rtp'&&z.kind==='video'});
-            var inV=(st.items||[]).filter(function(z){return z.type==='inbound-rtp'&&z.kind==='video'});
-            if(outV.length&&outV.every(function(z){return (z.framesEncoded||0)===0&&(z.packets||0)===0;}))issues.push('વિડીયો ટ્રેક હાજર છે પરંતુ WebRTC encode/send કાઉન્ટર શૂન્ય છે');
-            if(inV.length&&inV.every(function(z){return (z.framesDecoded||0)===0;}))issues.push('Remote video decode થયું નથી');
-            if(pb.remoteVideo&&pb.remoteVideo.present&&pb.remoteVideo.videoWidth===0)issues.push('Remote video element માં frame dimensions શૂન્ય છે');
+        var issues=[];
+        function norm(v){return v===undefined||v===null?'':String(v).trim().toLowerCase()}
+        function addIssue(condition,msg){if(condition)issues.push(msg)}
+        function trackList(kind){var a=x.tracks&&x.tracks[kind];return Array.isArray(a)?a:[]}
+        function hasLiveTrack(kind){return trackList(kind).some(function(q){return q&&norm(q.readyState)==='live'})}
+        function hasEndedTrack(kind){return trackList(kind).length>0&&trackList(kind).every(function(q){return !q||norm(q.readyState)==='ended'})}
+        var pcState=norm(x.pc),iceState=norm(x.ice),callMode=norm(x.callMode),videoCall=callMode==='video call';
+        // A connected state is success. Unknown/missing values are reported as unavailable, not as failure.
+        addIssue(pcState==='failed'||pcState==='closed','PeerConnection state: '+diagSafe(x.pc));
+        addIssue(iceState==='failed','ICE state failed');
+        addIssue(!trackList('audio').length||hasEndedTrack('audio'),'સ્થાનિક microphone track ગેરહાજર અથવા ended છે');
+        if(videoCall && norm(x.cameraMode).indexOf('off')!==0){
+            addIssue(!trackList('video').length||hasEndedTrack('video'),'સ્થાનિક camera track ગેરહાજર અથવા ended છે');
+            var outV=(st.items||[]).filter(function(z){return z&&z.type==='outbound-rtp'&&norm(z.kind)==='video'});
+            var inV=(st.items||[]).filter(function(z){return z&&z.type==='inbound-rtp'&&norm(z.kind)==='video'});
+            var sourceV=(vp.captureStats||[]).filter(function(z){return z&&z.type==='media-source'&&norm(z.kind)==='video'});
+            function knownZero(v,k){return v&&typeof v[k]==='number'&&isFinite(v[k])&&v[k]===0}
+            function knownPositive(v,k){return v&&typeof v[k]==='number'&&isFinite(v[k])&&v[k]>0}
+            var sourceFramesKnown=sourceV.some(function(z){return typeof z.frames==='number'&&isFinite(z.frames)});
+            var sourceFramesPositive=sourceV.some(function(z){return knownPositive(z,'frames')});
+            var sourceFramesZero=sourceFramesKnown&&!sourceFramesPositive;
+            var outboundCountersKnown=outV.some(function(z){return typeof z.framesEncoded==='number'||typeof z.framesSent==='number'||typeof z.packets==='number'});
+            var outboundPositive=outV.some(function(z){return knownPositive(z,'framesEncoded')||knownPositive(z,'framesSent')||knownPositive(z,'packets')});
+            var outboundZero=outV.length>0&&outboundCountersKnown&&!outboundPositive;
+            if(sourceFramesZero&&outboundZero&&hasLiveTrack('video'))issues.push('Camera track LIVE છે, પરંતુ capture/source frames અને outbound encode/send બંને શૂન્ય છે');
+            else if(sourceFramesPositive&&outboundZero)issues.push('Camera source frames મળે છે, પરંતુ outbound WebRTC encode/send શરૂ થયું નથી');
+            var inboundKnown=inV.some(function(z){return typeof z.framesReceived==='number'||typeof z.framesDecoded==='number'||typeof z.packets==='number'});
+            var inboundPositive=inV.some(function(z){return knownPositive(z,'framesReceived')||knownPositive(z,'framesDecoded')||knownPositive(z,'packets')});
+            if(inV.length&&inboundKnown&&!inboundPositive)issues.push('Remote video RTP receive counters શૂન્ય છે');
+            else if(inV.some(function(z){return knownPositive(z,'framesReceived')})&&inV.every(function(z){return typeof z.framesDecoded==='number'&&z.framesDecoded===0}))issues.push('Remote video packets/frames receive થયા છે, પરંતુ decode counter શૂન્ય છે');
+            if(pb.remoteVideo&&pb.remoteVideo.present&&pb.remoteVideo.videoWidth===0&&pb.remoteVideo.observedRenderedFrames===0&&inV.some(function(z){return knownPositive(z,'framesDecoded')}))issues.push('Video decode થયું છે, પરંતુ remote video element પર render/frame dimensions મળ્યા નથી');
         }
-        addIssue((x.errors||[]).length>0,'કૅપ્ચર/મીડિયા/WebRTC errors નોંધાયા છે');
+        addIssue(Array.isArray(x.errors)&&x.errors.length>0,'કૅપ્ચર/મીડિયા/WebRTC errors નોંધાયા છે: '+x.errors.length);
         var out=['ROLE: '+diagSafe(x.role)+' | CALL: '+diagSafe(x.callMode)+' | TIME: '+diagStamp(x.at),
         'DEVICE: '+diagSafe(d.userAgent)+' | Platform: '+diagSafe(d.platform)+' | Android(UA-derived): '+diagSafe(d.androidVersion)+' | Chrome: '+diagSafe(d.chromeMajor),
         'NETWORK (browser estimate): type='+diagSafe(d.connection&&d.connection.type)+' effective='+diagSafe(d.connection&&d.connection.effectiveType)+' downlink='+diagSafe(d.connection&&d.connection.downlink)+'Mbps rtt='+diagSafe(d.connection&&d.connection.rtt)+'ms saveData='+diagSafe(d.connection&&d.connection.saveData),
@@ -454,7 +474,7 @@ function renderCombinedDiag(){
         out.push('LIMITATIONS: statsApi='+!!(st.updatedAt)+' | network API values browser-dependent | UA OS is not verified hardware identity | N/A is not zero');
         return out.join('\n');
     }
-    var report='TWO-DEVICE CALL DIAGNOSTIC SUMMARY v4\nReport generated: '+new Date().toLocaleString()+' ('+(Intl.DateTimeFormat().resolvedOptions().timeZone||'local time')+')\n\nઆ ફોન ('+(role==='caller'?'Caller':'Receiver')+'):\n'+lines(l)+'\n\nસામેનો ફોન ('+(r&&r.role==='caller'?'Caller':'Receiver')+'):\n'+lines(r);
+    var report='TWO-DEVICE CALL DIAGNOSTIC SUMMARY v5\nReport generated: '+new Date().toLocaleString()+' ('+(Intl.DateTimeFormat().resolvedOptions().timeZone||'local time')+')\n\nઆ ફોન ('+(role==='caller'?'Caller':'Receiver')+'):\n'+lines(l)+'\n\nસામેનો ફોન ('+(r&&r.role==='caller'?'Caller':'Receiver')+'):\n'+lines(r);
     el.innerText=report;
     if(panel)panel.innerText=report;
 }
