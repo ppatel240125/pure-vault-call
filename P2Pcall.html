@@ -341,7 +341,7 @@ diagMark('page');setInterval(diagMediaRender,1000);
 var currentStep='STEP1_PREWARM',_stepEnteredAt=Date.now(),_step3AttemptCount=0,_receiverHasAccepted=false;
 function setStep(s){if(currentStep!==s){currentStep=s;_stepEnteredAt=Date.now()}}
 
-var peer=null,activeCall=null,localStream=null,dataConn=null,currentMicId=null,_micFallbackActive=false,_micPromptInProgress=false,_mediaInitPromise=null,_cachedAudioInputs=[],_devicesLoadedOnce=false,_appStarting=false,_peerReady=false,_callEverConnected=false,_gotRemoteStream=false,_mediaReadyDone=false,_hasRealCameraStream=false,_ncBusy=false,_callSeq=0,_disconnectedSince=0,_stepLoopTimer=null,_audioPlayTimer=null,_statsTimer=null,_prevInBytes=0,_hasInboundAudioFlow=false,isMuted=false,isVideoOff=false,callEnded=false,noiseMode='off',qualityMode=(P.quality&&QUALITY_PRESETS[P.quality])?P.quality:(callType==='video'?'sd':'ultra'),_modeUpdatedAt=0,_noiseModeManuallySelected=false,_unsupportedNoiseModes={enc:false,nc:false,off:false,raw:false},callTimerInterval=null,callSeconds=0,lastTap=0,_bgWorker=null,_bgFallbackTimer=null,_unlockCtx=null,_callNotificationSW=null,_cameraFacing='user',_cameraSwitchBusy=false,_remoteVideoRefreshAsked=false,_localVideoRefreshBusy=false,_adaptiveVideoLevel=1,_lastAdaptiveAt=0;
+var peer=null,activeCall=null,localStream=null,dataConn=null,_dataConnStartedAt=0,currentMicId=null,_micFallbackActive=false,_micPromptInProgress=false,_mediaInitPromise=null,_cachedAudioInputs=[],_devicesLoadedOnce=false,_appStarting=false,_peerReady=false,_callEverConnected=false,_gotRemoteStream=false,_mediaReadyDone=false,_hasRealCameraStream=false,_ncBusy=false,_callSeq=0,_disconnectedSince=0,_stepLoopTimer=null,_audioPlayTimer=null,_statsTimer=null,_prevInBytes=0,_hasInboundAudioFlow=false,isMuted=false,isVideoOff=false,callEnded=false,noiseMode='off',qualityMode=(P.quality&&QUALITY_PRESETS[P.quality])?P.quality:(callType==='video'?'sd':'ultra'),_modeUpdatedAt=0,_noiseModeManuallySelected=false,_unsupportedNoiseModes={enc:false,nc:false,off:false,raw:false},callTimerInterval=null,callSeconds=0,lastTap=0,_bgWorker=null,_bgFallbackTimer=null,_unlockCtx=null,_callNotificationSW=null,_cameraFacing='user',_cameraSwitchBusy=false,_remoteVideoRefreshAsked=false,_localVideoRefreshBusy=false,_adaptiveVideoLevel=1,_lastAdaptiveAt=0;
 
 function $(id){return document.getElementById(id)}
 var remoteVideo=$('remote-video'),localVideo=$('local-video'),remoteAudio=$('remote-audio'),statusText=$('call-status'),lockOverlay=$('lock-overlay');
@@ -783,16 +783,28 @@ function initMedia(){
 }
 function sendDataSafe(p){if(dataConn&&dataConn.open){try{dataConn.send(p);return true}catch(e){}}return false}
 function syncQualityFromRemote(m,ts){if(!m||!QUALITY_PRESETS[m])return;var t=Number(ts)||0;if(t&&t<_modeUpdatedAt)return;if(t)_modeUpdatedAt=t;if(qualityMode!==m){qualityMode=m;applyQualityMode()}}
-function openDataChannelBothSides(){diagMark('dataStart');if(callEnded||!peer||peer.destroyed||!_peerReady)return;if(dataConn&&dataConn.open)return;if(dataConn&&dataConn.peerConnection&&dataConn.peerConnection.iceConnectionState==='checking')return;try{var c=peer.connect(remotePeerId);if(c){dataConn=c;setupDataConn(c)}}catch(e){}}
+function openDataChannelBothSides(){
+    /* Single-owner data channel: only the accepted receiver initiates it.
+       The caller waits for peer.on('connection'), avoiding simultaneous cross-connects. */
+    if(callEnded||role!=='receiver'||!isCallAcceptedByMe||!peer||peer.destroyed||!_peerReady)return;
+    if(dataConn&&dataConn.open)return;
+    var now=Date.now();
+    if(dataConn&&!dataConn.open){
+        if(_dataConnStartedAt&&now-_dataConnStartedAt<8000)return;
+        try{dataConn.close()}catch(e){} dataConn=null;_dataConnStartedAt=0;
+    }
+    try{var c=peer.connect(remotePeerId,{reliable:true});if(c){dataConn=c;_dataConnStartedAt=now;diagMark('dataStart');setupDataConn(c)}}catch(e){dataConn=null;_dataConnStartedAt=0}
+}
 
 function setupDataConn(tc){
     if(!tc)return;
     tc.on('open',function(){
-        diagMark('data');
+        diagMark('data');_dataConnStartedAt=0;
+        if(dataConn&&dataConn!==tc&&dataConn.open){try{tc.close()}catch(e){}return}
         if(dataConn&&dataConn!==tc)try{dataConn.close()}catch(e){}dataConn=tc;
         sendDataSafe({type:'NAME',name:myName});sendDataSafe({type:'QUALITY_MODE',mode:qualityMode,ts:_modeUpdatedAt});
         if(role==='receiver'&&isCallAcceptedByMe){setStep('STEP2_WAIT_ACCEPT');sendDataSafe({type:'CALL_ACCEPTED'})}
-        else if(role==='caller'&&_receiverHasAccepted&&!isCallConnected()){setStep('STEP3_MEDIA_JOIN');if(!activeCall)initiateSingleCall()}
+        else if(role==='caller'&&!isCallConnected()){setStep('STEP3_MEDIA_JOIN');if(!activeCall)initiateSingleCall()}
     });
     tc.on('data',function(d){
         if(!d||typeof d!=='object')return;
@@ -805,8 +817,8 @@ function setupDataConn(tc){
         else if(d.type==='PING'){if(d.qMode)syncQualityFromRemote(d.qMode,d.modeTs);sendDataSafe({type:'PONG',ts:d.ts,qMode:qualityMode,modeTs:_modeUpdatedAt})}
         else if(d.type==='PONG'&&d.qMode)syncQualityFromRemote(d.qMode,d.modeTs);
     });
-    tc.on('close',function(){if(dataConn===tc)dataConn=null});
-    tc.on('error',function(){if(dataConn===tc)dataConn=null});
+    tc.on('close',function(){if(dataConn===tc){dataConn=null;_dataConnStartedAt=0}});
+    tc.on('error',function(){if(dataConn===tc){dataConn=null;_dataConnStartedAt=0}});
 }
 
 function initiateSingleCall(){
@@ -865,7 +877,7 @@ function startApp(){
             }
             _stepLoopTimer=setInterval(runCurrentStepSupervisor,450);runCurrentStepSupervisor();
         });
-        peer.on('connection',function(c){if(dataConn&&dataConn!==c)try{dataConn.close()}catch(e){}dataConn=c;setupDataConn(c)});
+        peer.on('connection',function(c){if(dataConn&&dataConn.open){try{c.close()}catch(e){}return}if(dataConn&&dataConn!==c)try{dataConn.close()}catch(e){}dataConn=c;_dataConnStartedAt=Date.now();setupDataConn(c)});
         peer.on('call',function(call){
             diagMark('call');
             if(activeCall&&activeCall!==call)try{activeCall.close()}catch(e){}
