@@ -337,7 +337,7 @@ function createMandatoryTurnIcePromise(){
     }
     return Promise.race([
         fetchWorkerIce(),
-        new Promise(function(_,reject){setTimeout(function(){reject(new Error('TURN Worker timeout'))},4000)})
+        new Promise(function(_,reject){setTimeout(function(){reject(new Error('TURN Worker timeout'))},1500)})
     ]).then(function(servers){
         return mergeHfIce(servers);
     }).catch(function(){
@@ -1063,7 +1063,11 @@ function _onIceState(call){
     if(st==='checking'){if(!callTimerInterval)setStatusMessage('Connecting...','')}
     else if(st==='disconnected'){setStatusMessage('Reconnecting...','warn');if(!_disconnectedSince)_disconnectedSince=Date.now()}
     else if(st==='failed'){setStatusMessage('Reconnecting...','warn');setStep('STEP3_MEDIA_JOIN')}
-    else if(st==='connected'||st==='completed')activateAllCallSetups(call,getRemoteStreamFromPc(call.peerConnection));
+    else if(st==='connected'||st==='completed'){
+        var remoteNow=getRemoteStreamFromPc(call.peerConnection);
+        if(!remoteNow&&!_gotRemoteStream)setStatusMessage('Connected • Setting up media...','');
+        activateAllCallSetups(call,remoteNow);
+    }
 }
 function setupCall(call){
     var pc=call.peerConnection;
