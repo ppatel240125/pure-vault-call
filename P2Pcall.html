@@ -81,7 +81,7 @@ html,body{height:100%;margin:0;padding:0;overflow:hidden;background:#0f111a;back
 
 /* On-demand two-device diagnostics panel. Does not run during call setup. */
 #diag-open-btn{position:fixed;top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));z-index:9000;border:1px solid rgba(255,255,255,.28);border-radius:20px;background:rgba(12,18,30,.82);color:#fff;padding:8px 12px;font-size:12px;font-weight:600}
-#diag-panel{display:none;position:fixed;inset:0;z-index:95000;background:rgba(0,0,0,.9);padding:16px 10px;overflow:auto;color:#fff}
+#connect-timing,#track-diagnostics{display:none!important}#diag-panel{display:none;position:fixed;inset:0;z-index:95000;background:rgba(0,0,0,.9);padding:16px 10px;overflow:auto;color:#fff}
 #diag-panel.open{display:block}
 #diag-panel-card{max-width:760px;margin:20px auto;background:#101827;border:1px solid rgba(148,163,184,.35);border-radius:14px;padding:14px}
 #diag-panel-title{font-size:16px;font-weight:700;margin:0 0 8px}
@@ -93,134 +93,132 @@ html,body{height:100%;margin:0;padding:0;overflow:hidden;background:#0f111a;back
 </style>
 </head>
 <body>
-
 <button type="button" id="diag-open-btn" onclick="openDiagnosticsPanel()">Combined Report</button>
 <div id="diag-panel" role="dialog" aria-modal="true" aria-labelledby="diag-panel-title">
-  <div id="diag-panel-card">
-    <h2 id="diag-panel-title">Two-Device Call Diagnostic</h2>
-    <div style="font-size:11px;color:#cbd5e1">બંને ફોનનો રિપોર્ટ એક જ જગ્યાએ. રિપોર્ટ માત્ર આ બટન દબાવ્યા પછી જ એકત્રિત થાય છે.</div>
-    <div id="diag-panel-actions">
-      <button type="button" onclick="captureCombinedDiagnostics()">Collect / Refresh Both Reports</button>
-      <button type="button" onclick="copyCombinedDiagnostics()">Copy Combined Report</button>
-      <button type="button" onclick="closeDiagnosticsPanel()">Close</button>
-    </div>
-    <div id="diag-panel-report">રિપોર્ટ લેવા માટે “Collect / Refresh Both Reports” દબાવો.</div>
-    <div id="diag-panel-status"></div>
-  </div>
+<div id="diag-panel-card">
+<h2 id="diag-panel-title">Two-Device Call Diagnostic</h2>
+<div style="font-size:11px;color:#cbd5e1">બંને ફોનનો રિપોર્ટ એક જ જગ્યાએ. રિપોર્ટ માત્ર આ બટન દબાવ્યા પછી જ એકત્રિત થાય છે.</div>
+<div id="diag-panel-actions">
+<button type="button" onclick="captureCombinedDiagnostics()">Collect / Refresh Both Reports</button>
+<button type="button" onclick="copyCombinedDiagnostics()">Copy Combined Report</button>
+<button type="button" onclick="closeDiagnosticsPanel()">Close</button>
 </div>
-
+<div id="diag-panel-report">રિપોર્ટ લેવા માટે “Collect / Refresh Both Reports” દબાવો.</div>
+<div id="diag-panel-status"></div>
+</div>
+</div>
 <div id="call-ui">
-    <div id="audio-view">
-        <div class="bg-blur-avatar"></div>
-        <div class="avatar-circle" id="audio-avatar">?</div>
-        <audio id="remote-audio" autoplay playsinline preload="auto"></audio>
-    </div>
-    <div id="video-view">
-        <video id="remote-video" autoplay playsinline></video>
-        <div id="local-video-container"><video id="local-video" autoplay playsinline muted></video></div>
-    </div>
-    <div id="lock-btn" onclick="toggleLock(true)">
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zM9 6c0-1.66 1.34-3 3-3s3 1.34 3 3v2H9V6zm9 14H6V10h12v10zm-6-3c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2z"/></svg>
-    </div>
-    <div class="header">
-        <h1 id="peer-name">Connecting...</h1>
-        <p id="call-status">Ringing...</p>
-        <div id="audio-diag-bar">
-            <span><i id="dot-out" class="diag-dot"></i><b id="txt-out">Mic: --</b></span><span>•</span>
-            <span><i id="dot-in" class="diag-dot"></i><b id="txt-in">In: --</b></span><span>•</span>
-            <span><b id="txt-route">🔍 Direct...</b></span>
-        </div>
-        <div id="connect-timing" style="display:none;margin-top:6px;max-width:94vw;padding:4px 9px;border-radius:8px;background:rgba(15,17,26,.82);color:#cbd5e1;font-size:10px;line-height:1.45;text-align:center"></div>
-        <div id="track-diagnostics" style="display:none;margin-top:4px;max-width:94vw;padding:4px 9px;border-radius:8px;background:rgba(15,17,26,.82);color:#cbd5e1;font-size:10px;line-height:1.45;text-align:center;overflow-wrap:anywhere"></div>
-    </div>
-    <div class="controls-container">
-        <button id="mic-btn" class="ctrl-btn" onclick="toggleMic()">
-            <svg viewBox="0 0 24 24"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3z"/><path d="M17 11c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/></svg>
-            <span>Mute</span>
-        </button>
-        <button id="nc-btn" class="ctrl-btn" onclick="openNoiseMenu()">
-            <svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
-            <span id="nc-text">Mic Filter</span>
-        </button>
-        <button id="vid-btn" class="ctrl-btn" onclick="toggleVideo()" style="display:none;">
-            <svg viewBox="0 0 24 24"><path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/></svg>
-            <span>Video</span>
-        </button>
-        <button id="flip-btn" class="ctrl-btn" onclick="flipCamera()" style="display:none;" aria-label="Flip camera">
-            <svg viewBox="0 0 24 24"><path d="M12 6V3L8 7l4 4V8c2.21 0 4 1.79 4 4 0 .73-.2 1.41-.54 2h2.24c.19-.63.3-1.3.3-2 0-3.31-2.69-6-6-6zm-4 6c0-.73.2-1.41.54-2H6.3c-.19.63-.3 1.3-.3 2 0 3.31 2.69 6 6 6v3l4-4-4-4v3c-2.21 0-4-1.79-4-4z"/></svg>
-            <span>Flip</span>
-        </button>
-        <button id="saver-btn" class="ctrl-btn q-sd" onclick="openQualityMenu()">
-            <span class="icon" style="font-size:17px;line-height:20px;">📶</span>
-            <span id="saver-text">Auto SD</span>
-        </button>
-        <button class="ctrl-btn" onclick="openDevices()">
-            <svg viewBox="0 0 24 24"><path d="M19.14,12.94c0.04-0.3,0.06-0.61,0.06-0.94c0-0.32-0.02-0.64-0.06-0.94l2.03-1.58c0.18-0.14,0.23-0.41,0.12-0.61 l-1.92-3.32c-0.12-0.22-0.37-0.29-0.59-0.22l-2.39,0.96c-0.5-0.38-1.03-0.7-1.62-0.94L14.4,2.81c-0.04-0.24-0.24-0.41-0.48-0.41 h-3.84c-0.24,0-0.43,0.17-0.47,0.41L9.25,5.35C8.66,5.59,8.12,5.92,7.63,6.29L5.24,5.33c-0.22-0.08-0.47,0-0.59,0.22L2.73,8.87 C2.62,9.08,2.66,9.34,2.86,9.48l2.03,1.58C4.84,11.36,4.8,11.69,4.8,12s0.02,0.64,0.06,0.94l-2.03,1.58 c-0.18,0.14-0.23,0.41-0.12,0.61l1.92,3.32c0.12,0.22,0.37,0.29,0.59,0.22l2.39-0.96c0.5,0.38,1.03,0.7,1.62,0.94l0.36,2.54 c0.05,0.24,0.24,0.41,0.48,0.41h3.84c0.24,0,0.44-0.17,0.47-0.41l0.36-2.54c0.59-0.24,1.13-0.56,1.62-0.94l2.39,0.96 c0.22,0.08,0.47,0,0.59-0.22l1.92-3.32c0.12-0.22,0.07-0.49-0.12-0.61L19.14,12.94z M12,15.6c-1.98,0-3.6-1.62-3.6-3.6 s1.62-3.6,3.6-3.6s3.6,1.62,3.6,3.6S13.98,15.6,12,15.6z"/></svg>
-            <span>Devices</span>
-        </button>
-        <button class="ctrl-btn btn-end" onclick="endCall(false)">
-            <svg viewBox="0 0 24 24"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08c-.18-.17-.29-.42-.29-.7 0-.28.11-.53.29-.71C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.7l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28-.79-.74-1.69-1.36-2.67-1.85-.33-.16-.56-.5-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/></svg>
-            <span>End</span>
-        </button>
-    </div>
+<div id="audio-view">
+<div class="bg-blur-avatar"></div>
+<div class="avatar-circle" id="audio-avatar">?</div>
+<audio id="remote-audio" autoplay playsinline preload="auto"></audio>
+</div>
+<div id="video-view">
+<video id="remote-video" autoplay playsinline></video>
+<div id="local-video-container"><video id="local-video" autoplay playsinline muted></video></div>
+</div>
+<div id="lock-btn" onclick="toggleLock(true)">
+<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zM9 6c0-1.66 1.34-3 3-3s3 1.34 3 3v2H9V6zm9 14H6V10h12v10zm-6-3c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2z"/></svg>
+</div>
+<div class="header">
+<h1 id="peer-name">Connecting...</h1>
+<p id="call-status">Ringing...</p>
+<div id="audio-diag-bar">
+<span><i id="dot-out" class="diag-dot"></i><b id="txt-out">Mic: --</b></span><span>•</span>
+<span><i id="dot-in" class="diag-dot"></i><b id="txt-in">In: --</b></span><span>•</span>
+<span><b id="txt-route">🔍 Direct...</b></span>
+</div>
+<div id="connect-timing" style="display:none;margin-top:6px;max-width:94vw;padding:4px 9px;border-radius:8px;background:rgba(15,17,26,.82);color:#cbd5e1;font-size:10px;line-height:1.45;text-align:center"></div>
+<div id="track-diagnostics" style="display:none;margin-top:4px;max-width:94vw;padding:4px 9px;border-radius:8px;background:rgba(15,17,26,.82);color:#cbd5e1;font-size:10px;line-height:1.45;text-align:center;overflow-wrap:anywhere"></div>
+</div>
+<div class="controls-container">
+<button id="mic-btn" class="ctrl-btn" onclick="toggleMic()">
+<svg viewBox="0 0 24 24"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3z"/><path d="M17 11c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/></svg>
+<span>Mute</span>
+</button>
+<button id="nc-btn" class="ctrl-btn" onclick="openNoiseMenu()">
+<svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
+<span id="nc-text">Mic Filter</span>
+</button>
+<button id="vid-btn" class="ctrl-btn" onclick="toggleVideo()" style="display:none;">
+<svg viewBox="0 0 24 24"><path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/></svg>
+<span>Video</span>
+</button>
+<button id="flip-btn" class="ctrl-btn" onclick="flipCamera()" style="display:none;" aria-label="Flip camera">
+<svg viewBox="0 0 24 24"><path d="M12 6V3L8 7l4 4V8c2.21 0 4 1.79 4 4 0 .73-.2 1.41-.54 2h2.24c.19-.63.3-1.3.3-2 0-3.31-2.69-6-6-6zm-4 6c0-.73.2-1.41.54-2H6.3c-.19.63-.3 1.3-.3 2 0 3.31 2.69 6 6 6v3l4-4-4-4v3c-2.21 0-4-1.79-4-4z"/></svg>
+<span>Flip</span>
+</button>
+<button id="saver-btn" class="ctrl-btn q-sd" onclick="openQualityMenu()">
+<span class="icon" style="font-size:17px;line-height:20px;">📶</span>
+<span id="saver-text">Auto SD</span>
+</button>
+<button class="ctrl-btn" onclick="openDevices()">
+<svg viewBox="0 0 24 24"><path d="M19.14,12.94c0.04-0.3,0.06-0.61,0.06-0.94c0-0.32-0.02-0.64-0.06-0.94l2.03-1.58c0.18-0.14,0.23-0.41,0.12-0.61 l-1.92-3.32c-0.12-0.22-0.37-0.29-0.59-0.22l-2.39,0.96c-0.5-0.38-1.03-0.7-1.62-0.94L14.4,2.81c-0.04-0.24-0.24-0.41-0.48-0.41 h-3.84c-0.24,0-0.43,0.17-0.47,0.41L9.25,5.35C8.66,5.59,8.12,5.92,7.63,6.29L5.24,5.33c-0.22-0.08-0.47,0-0.59,0.22L2.73,8.87 C2.62,9.08,2.66,9.34,2.86,9.48l2.03,1.58C4.84,11.36,4.8,11.69,4.8,12s0.02,0.64,0.06,0.94l-2.03,1.58 c-0.18,0.14-0.23,0.41-0.12,0.61l1.92,3.32c0.12,0.22,0.37,0.29,0.59,0.22l2.39-0.96c0.5,0.38,1.03,0.7,1.62,0.94l0.36,2.54 c0.05,0.24,0.24,0.41,0.48,0.41h3.84c0.24,0,0.44-0.17,0.47-0.41l0.36-2.54c0.59-0.24,1.13-0.56,1.62-0.94l2.39,0.96 c0.22,0.08,0.47,0,0.59-0.22l1.92-3.32c0.12-0.22,0.07-0.49-0.12-0.61L19.14,12.94z M12,15.6c-1.98,0-3.6-1.62-3.6-3.6 s1.62-3.6,3.6-3.6s3.6,1.62,3.6,3.6S13.98,15.6,12,15.6z"/></svg>
+<span>Devices</span>
+</button>
+<button class="ctrl-btn btn-end" onclick="endCall(false)">
+<svg viewBox="0 0 24 24"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08c-.18-.17-.29-.42-.29-.7 0-.28.11-.53.29-.71C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.7l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28-.79-.74-1.69-1.36-2.67-1.85-.33-.16-.56-.5-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/></svg>
+<span>End</span>
+</button>
+</div>
 </div>
 <div id="lock-overlay"><div class="lock-content"><div class="lock-icon">🔒</div><div class="lock-text">Double tap lock to unlock</div></div></div>
 <div id="noise-overlay" class="sheet-overlay" onclick="closeNoiseMenu(event)">
-    <div class="sheet-content" onclick="event.stopPropagation()">
-        <div class="sheet-header">Microphone & Audio Filter</div>
-        <div class="sheet-sub">Your device's supported filters are active • Unsupported modes are blurred</div>
-        <div class="device-list" id="noise-list-container">
-            <div class="device-item" data-nmode="enc" onclick="selectNoiseMode('enc')">
-                <div class="q-item-info"><div class="q-item-title">🛡️ Environment Cancellation <span class="q-badge" data-default-badge="Highest">Highest</span></div><div class="q-item-desc">Isolates voice from heavy traffic, wind & crowd</div></div>
-                <svg class="check-icon" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
-            </div>
-            <div class="device-item" data-nmode="nc" onclick="selectNoiseMode('nc')">
-                <div class="q-item-info"><div class="q-item-title">🔇 Noise Cancellation <span class="q-badge" data-default-badge="Filter">Filter</span></div><div class="q-item-desc">Reduces fan, hum & light room background noise</div></div>
-                <svg class="check-icon" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
-            </div>
-            <div class="device-item active" data-nmode="off" onclick="selectNoiseMode('off')">
-                <div class="q-item-info"><div class="q-item-title">🎙️ Standard Voice <span class="q-badge" data-default-badge="Echo-Safe">Echo-Safe</span></div><div class="q-item-desc">Balanced echo cancellation for clear voice calls</div></div>
-                <svg class="check-icon" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
-            </div>
-            <div class="device-item" data-nmode="raw" onclick="selectNoiseMode('raw')">
-                <div class="q-item-info"><div class="q-item-title">🎚️ Natural Audio <span class="q-badge" data-default-badge="Unprocessed">Unprocessed</span></div><div class="q-item-desc">Direct microphone input without audio gating</div></div>
-                <svg class="check-icon" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
-            </div>
-        </div>
-        <button class="done-btn" onclick="closeNoiseMenu()">Close</button>
-    </div>
+<div class="sheet-content" onclick="event.stopPropagation()">
+<div class="sheet-header">Microphone & Audio Filter</div>
+<div class="sheet-sub">Your device's supported filters are active • Unsupported modes are blurred</div>
+<div class="device-list" id="noise-list-container">
+<div class="device-item" data-nmode="enc" onclick="selectNoiseMode('enc')">
+<div class="q-item-info"><div class="q-item-title">🛡️ Environment Cancellation <span class="q-badge" data-default-badge="Highest">Highest</span></div><div class="q-item-desc">Isolates voice from heavy traffic, wind & crowd</div></div>
+<svg class="check-icon" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+</div>
+<div class="device-item" data-nmode="nc" onclick="selectNoiseMode('nc')">
+<div class="q-item-info"><div class="q-item-title">🔇 Noise Cancellation <span class="q-badge" data-default-badge="Filter">Filter</span></div><div class="q-item-desc">Reduces fan, hum & light room background noise</div></div>
+<svg class="check-icon" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+</div>
+<div class="device-item active" data-nmode="off" onclick="selectNoiseMode('off')">
+<div class="q-item-info"><div class="q-item-title">🎙️ Standard Voice <span class="q-badge" data-default-badge="Echo-Safe">Echo-Safe</span></div><div class="q-item-desc">Balanced echo cancellation for clear voice calls</div></div>
+<svg class="check-icon" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+</div>
+<div class="device-item" data-nmode="raw" onclick="selectNoiseMode('raw')">
+<div class="q-item-info"><div class="q-item-title">🎚️ Natural Audio <span class="q-badge" data-default-badge="Unprocessed">Unprocessed</span></div><div class="q-item-desc">Direct microphone input without audio gating</div></div>
+<svg class="check-icon" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+</div>
+</div>
+<button class="done-btn" onclick="closeNoiseMenu()">Close</button>
+</div>
 </div>
 <div id="quality-overlay" class="sheet-overlay" onclick="closeQualityMenu(event)">
-    <div class="sheet-content" onclick="event.stopPropagation()">
-        <div class="sheet-header">Call Quality & Data Mode</div>
-        <div class="sheet-sub">Applies automatically to both phones</div>
-        <div class="device-list" id="quality-list-container">
-            <div class="device-item" data-qmode="ultra" onclick="selectQualityMode('ultra')">
-                <div class="q-item-info"><div class="q-item-title">🪶 Ultra Saving <span class="q-badge">10–12 kbps</span></div><div class="q-item-desc">Maximum data saving (~5 MB/hr) • Weak network</div></div>
-                <svg class="check-icon" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
-            </div>
-            <div class="device-item active" data-qmode="sd" onclick="selectQualityMode('sd')">
-                <div class="q-item-info"><div class="q-item-title">📶 Auto SD <span class="q-badge">14–16 kbps</span></div><div class="q-item-desc">Balanced & safe for all phones (~6.8 MB/hr)</div></div>
-                <svg class="check-icon" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
-            </div>
-            <div class="device-item" data-qmode="hd" onclick="selectQualityMode('hd')">
-                <div class="q-item-info"><div class="q-item-title">✨ Auto HD <span class="q-badge">20–24 kbps</span></div><div class="q-item-desc">Clear voice & smooth 480p video (~10 MB/hr)</div></div>
-                <svg class="check-icon" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
-            </div>
-            <div class="device-item" data-qmode="uhd" onclick="selectQualityMode('uhd')">
-                <div class="q-item-info"><div class="q-item-title">💎 UHD <span class="q-badge">32 kbps</span></div><div class="q-item-desc">Crystal studio audio & 720p HD video (~14.5 MB/hr)</div></div>
-                <svg class="check-icon" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
-            </div>
-        </div>
-        <button class="done-btn" onclick="closeQualityMenu()">Close</button>
-    </div>
+<div class="sheet-content" onclick="event.stopPropagation()">
+<div class="sheet-header">Call Quality & Data Mode</div>
+<div class="sheet-sub">Applies automatically to both phones</div>
+<div class="device-list" id="quality-list-container">
+<div class="device-item" data-qmode="ultra" onclick="selectQualityMode('ultra')">
+<div class="q-item-info"><div class="q-item-title">🪶 Ultra Saving <span class="q-badge">10–12 kbps</span></div><div class="q-item-desc">Maximum data saving (~5 MB/hr) • Weak network</div></div>
+<svg class="check-icon" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+</div>
+<div class="device-item active" data-qmode="sd" onclick="selectQualityMode('sd')">
+<div class="q-item-info"><div class="q-item-title">📶 Auto SD <span class="q-badge">14–16 kbps</span></div><div class="q-item-desc">Balanced & safe for all phones (~6.8 MB/hr)</div></div>
+<svg class="check-icon" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+</div>
+<div class="device-item" data-qmode="hd" onclick="selectQualityMode('hd')">
+<div class="q-item-info"><div class="q-item-title">✨ Auto HD <span class="q-badge">20–24 kbps</span></div><div class="q-item-desc">Clear voice & smooth 480p video (~10 MB/hr)</div></div>
+<svg class="check-icon" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+</div>
+<div class="device-item" data-qmode="uhd" onclick="selectQualityMode('uhd')">
+<div class="q-item-info"><div class="q-item-title">💎 UHD <span class="q-badge">32 kbps</span></div><div class="q-item-desc">Crystal studio audio & 720p HD video (~14.5 MB/hr)</div></div>
+<svg class="check-icon" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+</div>
+</div>
+<button class="done-btn" onclick="closeQualityMenu()">Close</button>
+</div>
 </div>
 <div id="devices-overlay" class="sheet-overlay" onclick="closeDevices(event)">
-    <div class="sheet-content" onclick="event.stopPropagation()">
-        <div class="sheet-header">Devices</div>
-        <div class="device-group"><h3>MICROPHONE / SPEAKER</h3><div class="device-list" id="device-list-container"></div></div>
-        <button class="done-btn" onclick="closeDevices()">Done</button>
-    </div>
+<div class="sheet-content" onclick="event.stopPropagation()">
+<div class="sheet-header">Devices</div>
+<div class="device-group"><h3>MICROPHONE / SPEAKER</h3><div class="device-list" id="device-list-container"></div></div>
+<button class="done-btn" onclick="closeDevices()">Done</button>
+</div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.3.2/peerjs.min.js"></script>
 <script>
@@ -559,9 +557,9 @@ function closeDiagnosticsPanel(){var p=document.getElementById('diag-panel');if(
 
 function diagMark(k){if(!_diagMarks[k]){_diagMarks[k]=Date.now();diagRender()}}
 function diagDelta(a,b){var x=_diagMarks[a],y=_diagMarks[b];return x&&y&&y>=x?((y-x)/1000).toFixed(1)+'s':'…'}
-function diagRender(){var el=document.getElementById('connect-timing');if(!el)return;var parts=['Mic/cam '+diagDelta('mediaStart','media'),'ICE setup '+diagDelta('iceStart','ice'),'Peer ready '+diagDelta('peerStart','peer'),'Data open '+diagDelta('dataStart','data'),'Accept '+(_diagMarks.accept?new Date(_diagMarks.accept).toLocaleTimeString():'…'),'Call→ICE '+diagDelta('call','checking'),'ICE check→OK '+diagDelta('checking','connected'),'ICE OK→Stream '+diagDelta('connected','stream')];el.style.display='block';el.innerText=parts.join('  |  ')}
-function diagMediaRender(){var el=document.getElementById('track-diagnostics');if(!el)return;function state(t){return !t?'none':(t.readyState==='live'?'live':'ended')+(t.enabled?'+on':'+off')+(t.muted?'+muted':'')}var lv=localStream&&localStream.getVideoTracks?localStream.getVideoTracks():[],la=localStream&&localStream.getAudioTracks?localStream.getAudioTracks():[],pc=activeCall&&activeCall.peerConnection,sv=[],rv=[],remote=remoteVideo&&remoteVideo.srcObject,ev=remote&&remote.getVideoTracks?remote.getVideoTracks():[];try{if(pc&&pc.getSenders)pc.getSenders().forEach(function(x){if(x.track&&x.track.kind==='video')sv.push(x.track)});if(pc&&pc.getReceivers)pc.getReceivers().forEach(function(x){if(x.track&&x.track.kind==='video')rv.push(x.track)})}catch(e){}function states(a){return a.length?a.map(state).join(','):'none'}el.style.display='block';el.innerText='Local cam: '+states(lv)+' | Mic: '+states(la)+' | Sent video: '+states(sv)+' | Received video: '+states(rv)+' | Display video: '+states(ev)}
-diagMark('page');var _browserDiag=$('browser-capabilities');if(_browserDiag){_browserDiag.innerText=(isColorOSBrowser?'ColorOS Browser':'Browser')+' | '+(isLegacyDevice?'Compatibility mode':'Modern WebRTC mode')+' | '+(window.RTCPeerConnection?'WebRTC':'No WebRTC')+' | '+(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia?'Camera API':'No Camera API')}setInterval(diagMediaRender,1000);
+function diagRender(){var el=document.getElementById('connect-timing');if(!el)return;el.style.display='none';return;var parts=['Mic/cam '+diagDelta('mediaStart','media'),'ICE setup '+diagDelta('iceStart','ice'),'Peer ready '+diagDelta('peerStart','peer'),'Data open '+diagDelta('dataStart','data'),'Accept '+(_diagMarks.accept?new Date(_diagMarks.accept).toLocaleTimeString():'…'),'Call→ICE '+diagDelta('call','checking'),'ICE check→OK '+diagDelta('checking','connected'),'ICE OK→Stream '+diagDelta('connected','stream')];el.style.display='block';el.innerText=parts.join('  |  ')}
+function diagMediaRender(){var el=document.getElementById('track-diagnostics');if(!el)return;el.style.display='none';return;function state(t){return !t?'none':(t.readyState==='live'?'live':'ended')+(t.enabled?'+on':'+off')+(t.muted?'+muted':'')}var lv=localStream&&localStream.getVideoTracks?localStream.getVideoTracks():[],la=localStream&&localStream.getAudioTracks?localStream.getAudioTracks():[],pc=activeCall&&activeCall.peerConnection,sv=[],rv=[],remote=remoteVideo&&remoteVideo.srcObject,ev=remote&&remote.getVideoTracks?remote.getVideoTracks():[];try{if(pc&&pc.getSenders)pc.getSenders().forEach(function(x){if(x.track&&x.track.kind==='video')sv.push(x.track)});if(pc&&pc.getReceivers)pc.getReceivers().forEach(function(x){if(x.track&&x.track.kind==='video')rv.push(x.track)})}catch(e){}function states(a){return a.length?a.map(state).join(','):'none'}el.style.display='block';el.innerText='Local cam: '+states(lv)+' | Mic: '+states(la)+' | Sent video: '+states(sv)+' | Received video: '+states(rv)+' | Display video: '+states(ev)}
+diagMark('page');var _browserDiag=$('browser-capabilities');if(_browserDiag){_browserDiag.innerText=(isColorOSBrowser?'ColorOS Browser':'Browser')+' | '+(isLegacyDevice?'Compatibility mode':'Modern WebRTC mode')+' | '+(window.RTCPeerConnection?'WebRTC':'No WebRTC')+' | '+(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia?'Camera API':'No Camera API')}
 var currentStep='STEP1_PREWARM',_stepEnteredAt=Date.now(),_step3AttemptCount=0,_receiverHasAccepted=false;
 function setStep(s){if(currentStep!==s){currentStep=s;_stepEnteredAt=Date.now()}}
 
