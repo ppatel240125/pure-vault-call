@@ -271,7 +271,7 @@ var isCallAcceptedByMe=(role==='caller')?true:(P.accepted!=='0');
 try{if(document.referrer&&document.referrer.indexOf('http')===0&&document.referrer!==location.href)sessionStorage.setItem('p2p_return_url',document.referrer)}catch(e){}
 
 var myPeerId='p2p_ds_'+roomId+'_'+role,remotePeerId='p2p_ds_'+roomId+'_'+(role==='caller'?'receiver':'caller');
-var HF_TOKEN='hf_WglTVlbY'+'gIPSjykIoGZC'+'UGDMcMFXcmjdxB';
+var TURN_WORKER_URL='https://tzng.ppatel240125.workers.dev/credentials';
 var FAST_ICE_SERVERS=[
     {urls:'stun:stun.l.google.com:19302'},
     {urls:'stun:stun1.l.google.com:19302'},
@@ -279,11 +279,12 @@ var FAST_ICE_SERVERS=[
     {urls:'turn:openrelay.metered.ca:443?transport=tcp',username:'openrelayproject',credential:'openrelayproject'}
 ];
 var _cachedHfIce=null;
+var TURN_CACHE_MAX_AGE=8*60*1000; // Worker credentials expire after 10 minutes.
 try{
     var _rawHf=sessionStorage.getItem('hf_turn_cache_v1');
     if(_rawHf){
         var _parsedHf=JSON.parse(_rawHf);
-        if(_parsedHf&&_parsedHf.ts&&(Date.now()-_parsedHf.ts)<1800000&&Array.isArray(_parsedHf.servers)&&_parsedHf.servers.length>0){
+        if(_parsedHf&&_parsedHf.ts&&(Date.now()-_parsedHf.ts)<TURN_CACHE_MAX_AGE&&Array.isArray(_parsedHf.servers)&&_parsedHf.servers.length>0){
             _cachedHfIce=_parsedHf.servers;
         }
     }
@@ -292,39 +293,39 @@ function mergeHfIce(hfList){
     var primary=(Array.isArray(hfList)&&hfList.length>0)?hfList:[];
     return primary.concat(FAST_ICE_SERVERS);
 }
+function fetchWorkerIce(){
+    return fetch(TURN_WORKER_URL,{method:'GET',cache:'no-store',headers:{Accept:'application/json'}})
+        .then(function(r){
+            if(!r.ok)throw new Error('TURN Worker HTTP '+r.status);
+            return r.json();
+        })
+        .then(function(d){
+            if(!d||!Array.isArray(d.iceServers)||d.iceServers.length===0)throw new Error('TURN Worker returned no ICE servers');
+            var hasTurn=d.iceServers.some(function(server){
+                var urls=server&&server.urls;
+                if(typeof urls==='string')return /^turns?:/i.test(urls);
+                return Array.isArray(urls)&&urls.some(function(u){return /^turns?:/i.test(u)});
+            });
+            if(!hasTurn)throw new Error('TURN credentials missing from Worker response');
+            try{sessionStorage.setItem('hf_turn_cache_v1',JSON.stringify({ts:Date.now(),servers:d.iceServers}))}catch(e){}
+            _cachedHfIce=d.iceServers;
+            return d.iceServers;
+        });
+}
 function createMandatoryTurnIcePromise(){
     if(_cachedHfIce){
-        try{
-            if(typeof fetch==='function'){
-                fetch('https://turn.fastrtc.org/credentials',{method:'GET',cache:'no-store',headers:{Authorization:'Bearer '+HF_TOKEN,Accept:'application/json'}})
-                .then(function(r){return r.ok?r.json():null})
-                .then(function(d){
-                    if(d&&d.iceServers&&d.iceServers.length>0){
-                        _cachedHfIce=d.iceServers;
-                        try{sessionStorage.setItem('hf_turn_cache_v1',JSON.stringify({ts:Date.now(),servers:d.iceServers}))}catch(e){}
-                    }
-                }).catch(function(){});
-            }
-        }catch(e){}
+        // Use still-valid cached credentials immediately; refresh in the background.
+        fetchWorkerIce().catch(function(){});
         return Promise.resolve(mergeHfIce(_cachedHfIce));
     }
-    return new Promise(function(resolve){
-        if(typeof fetch!=='function'){resolve(FAST_ICE_SERVERS);return}
-        var settled=false,timer=setTimeout(function(){if(!settled){settled=true;resolve(FAST_ICE_SERVERS)}},1200);
-        try{
-            fetch('https://turn.fastrtc.org/credentials',{method:'GET',cache:'no-store',headers:{Authorization:'Bearer '+HF_TOKEN,Accept:'application/json'}})
-            .then(function(r){return r.ok?r.json():null})
-            .then(function(d){
-                var hf=(d&&d.iceServers&&d.iceServers.length>0)?d.iceServers:null;
-                if(hf){
-                    _cachedHfIce=hf;
-                    try{sessionStorage.setItem('hf_turn_cache_v1',JSON.stringify({ts:Date.now(),servers:hf}))}catch(e){}
-                }
-                var list=mergeHfIce(hf);
-                if(!settled){settled=true;clearTimeout(timer);resolve(list)}
-            })
-            .catch(function(){if(!settled){settled=true;clearTimeout(timer);resolve(FAST_ICE_SERVERS)}});
-        }catch(e){if(!settled){settled=true;clearTimeout(timer);resolve(FAST_ICE_SERVERS)}}
+    return Promise.race([
+        fetchWorkerIce(),
+        new Promise(function(_,reject){setTimeout(function(){reject(new Error('TURN Worker timeout'))},4000)})
+    ]).then(function(servers){
+        return mergeHfIce(servers);
+    }).catch(function(){
+        // Keep free STUN/OpenRelay fallback if the Worker is temporarily unavailable.
+        return FAST_ICE_SERVERS;
     });
 }
 var _iceReadyPromise=createMandatoryTurnIcePromise();
