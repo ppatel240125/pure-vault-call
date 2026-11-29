@@ -916,6 +916,26 @@ function _sameLiveVideoTracks(a,b){
     for(var i=0;i<x.length;i++){var found=false;for(var j=0;j<y.length;j++)if(x[i].id===y[j].id)found=true;if(!found)return false}
     return true;
 }
+var _remoteFrameWatchTimer=null,_remoteFrameLastTime=-1,_remoteFrameLastAdvanceAt=0,_remoteFrameWatchStartedAt=0;
+function startRemoteVideoFrameWatch(){
+    if(_remoteFrameWatchTimer)clearInterval(_remoteFrameWatchTimer);
+    _remoteFrameLastTime=-1;_remoteFrameWatchStartedAt=Date.now();_remoteFrameLastAdvanceAt=_remoteFrameWatchStartedAt;
+    _remoteFrameWatchTimer=setInterval(function(){
+        if(callEnded||callType!=='video'){clearInterval(_remoteFrameWatchTimer);_remoteFrameWatchTimer=null;return}
+        var v=remoteVideo;
+        if(!v||!v.srcObject)return;
+        var now=Date.now(),ct=Number(v.currentTime)||0;
+        if(v.videoWidth>0&&v.videoHeight>0&&ct>_remoteFrameLastTime+0.02){
+            _remoteFrameLastTime=ct;_remoteFrameLastAdvanceAt=now;_remoteVideoRefreshAsked=false;return;
+        }
+        /* If the remote element has no advancing video frames for 7 seconds,
+           ask the sender to refresh its camera track once. */
+        if(now-_remoteFrameLastAdvanceAt>=7000&&!_remoteVideoRefreshAsked){
+            requestRemoteVideoRefresh();
+            _remoteFrameLastAdvanceAt=now;
+        }
+    },1000);
+}
 function requestRemoteVideoRefresh(){
     if(_remoteVideoRefreshAsked||callEnded||callType!=='video')return;
     _remoteVideoRefreshAsked=true;
@@ -980,6 +1000,7 @@ function _attachStreamToPlayers(rs){
         if(!_sameLiveVideoTracks(remoteVideo.srcObject,rs))attachStreamToElement(remoteVideo,rs);
         remoteVideo.muted=false;remoteVideo.volume=1;remoteVideo.autoplay=true;remoteVideo.playsInline=true;
         var vp=remoteVideo.play();if(vp&&vp.catch)vp.catch(function(){});
+        startRemoteVideoFrameWatch();
     }else if(callType==='video'){
         applyCallView();
     }
@@ -1145,7 +1166,7 @@ function returnToOriginalChat(){
 }
 function endCall(byRemote){
     if(callEnded){returnToOriginalChat();return}
-    callEnded=true;hideCallNotification();setStatusMessage(byRemote?'Call Ended by Peer':'Call Ended','');
+    callEnded=true;hideCallNotification();setStatusMessage(byRemote?'Call Ended by Peer':'Call Ended','');if(_remoteFrameWatchTimer){clearInterval(_remoteFrameWatchTimer);_remoteFrameWatchTimer=null;}
     if(!byRemote)sendDataSafe({type:'END_CALL'});
     try{stopBackgroundEngine()}catch(e){}try{stopMediaSession()}catch(e){}
     if(_stepLoopTimer)clearInterval(_stepLoopTimer);if(_audioPlayTimer)clearInterval(_audioPlayTimer);if(_statsTimer)clearInterval(_statsTimer);if(callTimerInterval)clearInterval(callTimerInterval);
