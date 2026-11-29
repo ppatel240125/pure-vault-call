@@ -333,8 +333,9 @@ function createMandatoryTurnIcePromise(){
 var _iceReadyPromise=createMandatoryTurnIcePromise();
 
 var _diagStart=Date.now(),_diagMarks={},_diagShown=false;
-function diagMark(k){if(!_diagMarks[k]){_diagMarks[k]=Date.now()-_diagStart;diagRender()}}
-function diagRender(){var el=document.getElementById('connect-timing');if(!el)return;var keys=[['media','Mic/cam'],['ice','ICE'],['peer','Peer'],['data','Data'],['accept','Accept'],['call','Call'],['checking','ICE check'],['connected','ICE OK'],['stream','Stream']];var parts=[];for(var i=0;i<keys.length;i++){var v=_diagMarks[keys[i][0]];parts.push(keys[i][1]+': '+(v===undefined?'…':(v/1000).toFixed(1)+'s'))}el.style.display='block';el.innerText=parts.join('  |  ')}
+function diagMark(k){if(!_diagMarks[k]){_diagMarks[k]=Date.now();diagRender()}}
+function diagDelta(a,b){var x=_diagMarks[a],y=_diagMarks[b];return x&&y&&y>=x?((y-x)/1000).toFixed(1)+'s':'…'}
+function diagRender(){var el=document.getElementById('connect-timing');if(!el)return;var parts=['Mic/cam '+diagDelta('mediaStart','media'),'ICE setup '+diagDelta('iceStart','ice'),'Peer ready '+diagDelta('peerStart','peer'),'Data open '+diagDelta('dataStart','data'),'Accept '+(_diagMarks.accept?new Date(_diagMarks.accept).toLocaleTimeString():'…'),'Call→ICE '+diagDelta('call','checking'),'ICE check→OK '+diagDelta('checking','connected'),'ICE OK→Stream '+diagDelta('connected','stream')];el.style.display='block';el.innerText=parts.join('  |  ')}
 function diagMediaRender(){var el=document.getElementById('track-diagnostics');if(!el)return;function state(t){return !t?'none':(t.readyState==='live'?'live':'ended')+(t.enabled?'+on':'+off')+(t.muted?'+muted':'')}var lv=localStream&&localStream.getVideoTracks?localStream.getVideoTracks():[],la=localStream&&localStream.getAudioTracks?localStream.getAudioTracks():[],pc=activeCall&&activeCall.peerConnection,sv=[],rv=[],remote=remoteVideo&&remoteVideo.srcObject,ev=remote&&remote.getVideoTracks?remote.getVideoTracks():[];try{if(pc&&pc.getSenders)pc.getSenders().forEach(function(x){if(x.track&&x.track.kind==='video')sv.push(x.track)});if(pc&&pc.getReceivers)pc.getReceivers().forEach(function(x){if(x.track&&x.track.kind==='video')rv.push(x.track)})}catch(e){}function states(a){return a.length?a.map(state).join(','):'none'}el.style.display='block';el.innerText='Local cam: '+states(lv)+' | Mic: '+states(la)+' | Sent video: '+states(sv)+' | Received video: '+states(rv)+' | Display video: '+states(ev)}
 diagMark('page');setInterval(diagMediaRender,1000);
 var currentStep='STEP1_PREWARM',_stepEnteredAt=Date.now(),_step3AttemptCount=0,_receiverHasAccepted=false;
@@ -502,6 +503,7 @@ function stopMediaSession(){if(!('mediaSession' in navigator))return;try{navigat
 document.addEventListener('visibilitychange',function(){if(callEnded)return;forcePlay();if(_callEverConnected){startMediaSession();startBackgroundEngine()}});
 
 window.acceptIncomingCall=function(){
+    diagMark('accept');
     if(role!=='receiver'||callEnded)return;
     isCallAcceptedByMe=true;
     setStatusMessage('Connecting...','');setStep('STEP2_WAIT_ACCEPT');
@@ -782,7 +784,7 @@ function initMedia(){
 }
 function sendDataSafe(p){if(dataConn&&dataConn.open){try{dataConn.send(p);return true}catch(e){}}return false}
 function syncQualityFromRemote(m,ts){if(!m||!QUALITY_PRESETS[m])return;var t=Number(ts)||0;if(t&&t<_modeUpdatedAt)return;if(t)_modeUpdatedAt=t;if(qualityMode!==m){qualityMode=m;applyQualityMode()}}
-function openDataChannelBothSides(){if(callEnded||!peer||peer.destroyed||!_peerReady)return;if(dataConn&&dataConn.open)return;if(dataConn&&dataConn.peerConnection&&dataConn.peerConnection.iceConnectionState==='checking')return;try{var c=peer.connect(remotePeerId);if(c){dataConn=c;setupDataConn(c)}}catch(e){}}
+function openDataChannelBothSides(){diagMark('dataStart');if(callEnded||!peer||peer.destroyed||!_peerReady)return;if(dataConn&&dataConn.open)return;if(dataConn&&dataConn.peerConnection&&dataConn.peerConnection.iceConnectionState==='checking')return;try{var c=peer.connect(remotePeerId);if(c){dataConn=c;setupDataConn(c)}}catch(e){}}
 
 function setupDataConn(tc){
     if(!tc)return;
@@ -848,8 +850,10 @@ function startApp(){
         }
     }).catch(function(){_mediaReadyDone=true;});
 
+    diagMark('iceStart');
     _iceReadyPromise.then(function(ice){
         diagMark('ice');
+        diagMark('peerStart');
         if(callEnded){_appStarting=false;return}
         var cfg=isLegacyDevice?{iceServers:ice||FAST_ICE_SERVERS}:{iceServers:ice||FAST_ICE_SERVERS,iceTransportPolicy:'all',continualGatheringPolicy:'gather_continually'};
         peer=new Peer(myPeerId,{host:'0.peerjs.com',port:443,path:'/',secure:true,config:cfg});
@@ -866,6 +870,7 @@ function startApp(){
         });
         peer.on('connection',function(c){if(dataConn&&dataConn!==c)try{dataConn.close()}catch(e){}dataConn=c;setupDataConn(c)});
         peer.on('call',function(call){
+            diagMark('call');
             if(activeCall&&activeCall!==call)try{activeCall.close()}catch(e){}
             activeCall=call;_gotRemoteStream=false;_disconnectedSince=0;
             if(call.metadata&&call.metadata.name)acceptRemoteName(call.metadata.name)
