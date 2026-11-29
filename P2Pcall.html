@@ -388,78 +388,61 @@ function diagCollectSnapshot(){
     var pc=activeCall&&activeCall.peerConnection;
     var audio=localStream&&localStream.getAudioTracks?localStream.getAudioTracks():[];
     var video=localStream&&localStream.getVideoTracks?localStream.getVideoTracks():[];
-    var senders=[],receivers=[],stats=[];
+    var senders=[],receivers=[];
     try{
-        if(pc&&pc.getSenders)pc.getSenders().forEach(function(s){
-            if(s.track)senders.push({kind:s.track.kind,state:diagTrackSummary(s.track)});
-        });
-        if(pc&&pc.getReceivers)pc.getReceivers().forEach(function(s){
-            if(s.track)receivers.push({kind:s.track.kind,state:diagTrackSummary(s.track)});
-        });
+        if(pc&&pc.getSenders)pc.getSenders().forEach(function(s){if(s.track)senders.push({kind:s.track.kind,state:diagTrackSummary(s.track)});});
+        if(pc&&pc.getReceivers)pc.getReceivers().forEach(function(s){if(s.track)receivers.push({kind:s.track.kind,state:diagTrackSummary(s.track)});});
     }catch(e){}
     var snap={
-        at:new Date().toISOString(),role:role,callMode:(callType==='video'?'VIDEO CALL':'AUDIO CALL'),
-        device:{ua:navigator.userAgent||'N/A',platform:navigator.platform||'N/A',
-            androidUA:(typeof androidVer!=='undefined'?androidVer:'N/A'),
-            chrome:(typeof chromeVer!=='undefined'?chromeVer:'N/A'),
-            browser:(typeof isColorOSBrowser!=='undefined'&&isColorOSBrowser?'ColorOS Browser':'Browser/UA not verified')},
-        peer:peer?(peer.destroyed?'destroyed':(peer.open?'open':'starting')):'none',
-        pc:pc?(pc.connectionState||'unknown'):'N/A',
-        ice:pc?(pc.iceConnectionState||'unknown'):'N/A',
-        gathering:pc?(pc.iceGatheringState||'unknown'):'N/A',
-        signaling:pc?(pc.signalingState||'unknown'):'N/A',
+        at:new Date().toISOString(),role:role,callMode:callType==='video'?'VIDEO CALL':'AUDIO CALL',
+        device:{ua:navigator.userAgent||'N/A',platform:navigator.platform||'N/A',androidUA:typeof androidVer!=='undefined'?androidVer:'N/A',chrome:typeof chromeVer!=='undefined'?chromeVer:'N/A'},
+        peer:peer?(peer.destroyed?'destroyed':peer.open?'open':'starting'):'none',
+        pc:pc?(pc.connectionState||'unknown'):'N/A',ice:pc?(pc.iceConnectionState||'unknown'):'N/A',
+        gathering:pc?(pc.iceGatheringState||'unknown'):'N/A',signaling:pc?(pc.signalingState||'unknown'):'N/A',
         mic:audio.length?audio.map(diagTrackSummary).join(', '):'NOT PRESENT',
-        camera:callType!=='video'?'N/A (audio call)':(video.length?video.map(diagTrackSummary).join(', '):'NOT PRESENT'),
+        camera:callType!=='video'?'N/A (audio call)':video.length?video.map(diagTrackSummary).join(', '):'NOT PRESENT',
         senders:senders,receivers:receivers,
-        localVideoElement:typeof localVideo!=='undefined'&&localVideo?{
-            present:true,paused:localVideo.paused,width:localVideo.videoWidth,height:localVideo.videoHeight,
-            currentTime:localVideo.currentTime
-        }:{present:false},
-        remoteVideoElement:typeof remoteVideo!=='undefined'&&remoteVideo?{
-            present:true,paused:remoteVideo.paused,width:remoteVideo.videoWidth,height:remoteVideo.videoHeight,
-            currentTime:remoteVideo.currentTime
-        }:{present:false},
-        audioPlayback:typeof remoteAudio!=='undefined'&&remoteAudio?{
-            present:true,paused:remoteAudio.paused,muted:remoteAudio.muted,volume:remoteAudio.volume
-        }:{present:false},
-        timing:{media:diagDelta('mediaStart','media'),iceSetup:diagDelta('iceStart','ice'),
-            peerReady:diagDelta('peerStart','peer'),dataChannel:diagDelta('dataStart','data'),
-            callToIce:diagDelta('call','checking'),iceToStream:diagDelta('connected','stream')},
-        statsAvailable:!!(pc&&typeof pc.getStats==='function'),stats:[],statsError:null,
-        errorsCaptured:'This on-demand build does not claim uncollected browser errors as empty or present.'
+        localVideoElement:typeof localVideo!=='undefined'&&localVideo?{present:true,paused:localVideo.paused,width:localVideo.videoWidth,height:localVideo.videoHeight,currentTime:localVideo.currentTime}:{present:false},
+        remoteVideoElement:typeof remoteVideo!=='undefined'&&remoteVideo?{present:true,paused:remoteVideo.paused,width:remoteVideo.videoWidth,height:remoteVideo.videoHeight,currentTime:remoteVideo.currentTime}:{present:false},
+        audioPlayback:typeof remoteAudio!=='undefined'&&remoteAudio?{present:true,paused:remoteAudio.paused,muted:remoteAudio.muted,volume:remoteAudio.volume}:{present:false},
+        timing:{media:diagDelta('mediaStart','media'),iceGathering:diagDelta('iceStart','ice'),peerReady:diagDelta('peerStart','peer'),dataChannel:diagDelta('dataStart','data'),acceptToCall:diagDelta('accept','call'),callToIceCheck:diagDelta('call','checking'),iceCheckToConnected:diagDelta('checking','connected'),iceConnectedToStream:diagDelta('connected','stream')},
+        stats:[],statsDelta:null,statsWindow:'1.5s',statsError:null
     };
     if(!pc||typeof pc.getStats!=='function')return Promise.resolve(snap);
-    return pc.getStats(null).then(function(report){
+    function read(){return pc.getStats(null).then(function(report){
+        var a=[],byId={},pair=null;
+        report.forEach(function(x){byId[x.id]=x;});
         report.forEach(function(x){
             if(x.isRemote)return;
+            if(x.type==='candidate-pair'&&(x.selected||x.nominated&&x.state==='succeeded')){
+                var lc=byId[x.localCandidateId]||{},rc=byId[x.remoteCandidateId]||{};
+                pair={state:x.state,rttMs:x.currentRoundTripTime==null?null:Math.round(x.currentRoundTripTime*1000),outKbps:x.availableOutgoingBitrate==null?null:Math.round(x.availableOutgoingBitrate/1000),localType:lc.candidateType||null,remoteType:rc.candidateType||null,protocol:lc.protocol||rc.protocol||null};
+            }
             if(x.type==='inbound-rtp'||x.type==='outbound-rtp'){
-                stats.push({type:x.type,kind:x.kind||x.mediaType||'unknown',
-                    bytesSent:x.bytesSent,bytesReceived:x.bytesReceived,
-                    packetsSent:x.packetsSent,packetsReceived:x.packetsReceived,
-                    packetsLost:x.packetsLost,jitter:x.jitter,
-                    framesSent:x.framesSent,framesReceived:x.framesReceived,
-                    framesEncoded:x.framesEncoded,framesDecoded:x.framesDecoded,
-                    framesDropped:x.framesDropped,framesPerSecond:x.framesPerSecond,
-                    frameWidth:x.frameWidth,frameHeight:x.frameHeight,
-                    qualityLimitationReason:x.qualityLimitationReason});
+                var q={type:x.type,kind:x.kind||x.mediaType||'unknown'};
+                ['bytesSent','bytesReceived','packetsSent','packetsReceived','packetsLost','jitter','framesSent','framesReceived','framesEncoded','framesDecoded','framesDropped','framesPerSecond','frameWidth','frameHeight','qualityLimitationReason'].forEach(function(k){if(x[k]!==undefined&&x[k]!==null)q[k]=x[k];});
+                a.push(q);
             }else if(x.type==='media-source'){
-                stats.push({type:x.type,kind:x.kind||'unknown',width:x.width,height:x.height,
-                    frames:x.frames,framesPerSecond:x.framesPerSecond,
-                    audioLevel:x.audioLevel,totalAudioEnergy:x.totalAudioEnergy});
-            }else if(x.type==='track'){
-                stats.push({type:x.type,kind:x.kind||'unknown',remoteSource:x.remoteSource,
-                    ended:x.ended,framesReceived:x.framesReceived,framesSent:x.framesSent,
-                    framesCaptured:x.framesCaptured,framesDecoded:x.framesDecoded,framesDropped:x.framesDropped});
-            }else if(x.type==='candidate-pair'&&(x.selected||x.nominated&&x.state==='succeeded')){
-                stats.push({type:'selected-candidate-pair',state:x.state,
-                    rttSeconds:x.currentRoundTripTime,
-                    availableOutgoingBitrate:x.availableOutgoingBitrate,
-                    availableIncomingBitrate:x.availableIncomingBitrate,
-                    bytesSent:x.bytesSent,bytesReceived:x.bytesReceived});
+                var m={type:'media-source',kind:x.kind||'unknown'};
+                ['width','height','frames','framesPerSecond','audioLevel','totalAudioEnergy'].forEach(function(k){if(x[k]!==undefined&&x[k]!==null)m[k]=x[k];});a.push(m);
             }
         });
-        snap.stats=stats;snap.statsCapturedAt=new Date().toISOString();return snap;
-    }).catch(function(e){snap.statsError=(e&&e.name?e.name+': ':'')+(e&&e.message?e.message:String(e));return snap});
+        return {items:a,pair:pair};
+    });}
+    return read().then(function(first){
+        snap.stats=first.items;snap.network=first.pair;
+        return new Promise(function(resolve){setTimeout(resolve,1500);}).then(read).then(function(second){
+            var delta=[];
+            second.items.forEach(function(b){var a=first.items.find(function(v){return v.type===b.type&&v.kind===b.kind;});if(!a)return;
+                var d={type:b.type,kind:b.kind};
+                ['bytesSent','bytesReceived','packetsSent','packetsReceived','packetsLost','framesSent','framesReceived','framesEncoded','framesDecoded','framesDropped'].forEach(function(k){if(typeof b[k]==='number'&&typeof a[k]==='number')d[k]=Math.max(0,b[k]-a[k]);});
+                if(b.jitter!==undefined)d.jitterMs=+(b.jitter*1000).toFixed(1);
+                if(b.framesPerSecond!==undefined)d.fps=+b.framesPerSecond.toFixed(1);
+                if(Object.keys(d).length>2)delta.push(d);
+            });
+            snap.statsDelta=delta;snap.network=second.pair||snap.network;snap.statsCapturedAt=new Date().toISOString();return snap;
+        });
+    }).catch(function(e){snap.statsError=(e&&e.name?e.name+': ':'')+(e&&e.message?e.message:String(e));return snap;});
 }
 function diagFindings(x){
     var issues=[],notes=[],pc=x.pc,ice=x.ice;
@@ -487,21 +470,21 @@ function diagFindings(x){
 }
 function diagFormatOne(title,x){
     if(!x)return title+': REPORT NOT RECEIVED';
-    var f=diagFindings(x),out=[
-        '=== '+title+' ===',
-        'Role / Call: '+diagValue(x.role)+' / '+diagValue(x.callMode)+' | Captured: '+diagValue(x.at),
-        'Device: '+diagValue(x.device.ua)+' | Platform: '+diagValue(x.device.platform)+' | Android UA: '+diagValue(x.device.androidUA)+' | Chrome UA: '+diagValue(x.device.chrome),
-        'Connection: Peer='+diagValue(x.peer)+' | PC='+diagValue(x.pc)+' | ICE='+diagValue(x.ice)+' | Gathering='+diagValue(x.gathering)+' | Signaling='+diagValue(x.signaling),
-        'Tracks: Mic='+diagValue(x.mic)+' | Camera='+diagValue(x.camera),
-        'Sender tracks: '+JSON.stringify(x.senders)+' | Receiver tracks: '+JSON.stringify(x.receivers)
-    ];
-    if(x.callMode==='VIDEO CALL')out.push('Video elements: local='+JSON.stringify(x.localVideoElement)+' | remote='+JSON.stringify(x.remoteVideoElement));
-    out.push('Audio playback: '+JSON.stringify(x.audioPlayback));
-    out.push('Setup timing: '+JSON.stringify(x.timing));
-    out.push('WebRTC stats snapshot: '+JSON.stringify(x.stats));
-    out.push('Stats error: '+diagValue(x.statsError));
-    out.push('DIAGNOSTIC FINDINGS: '+(f.issues.length?f.issues.join(' | '):'None proven'));
-    out.push('NOTES: '+f.notes.join(' | '));
+    var f=diagFindings(x),out=['=== '+title+' ===',
+        'Role/Call: '+diagValue(x.role)+' / '+diagValue(x.callMode)+' | '+diagValue(x.at),
+        'Device: Android '+diagValue(x.device.androidUA)+' | Browser '+diagValue(x.device.chrome)+' | '+diagValue(x.device.platform),
+        'Connection: Peer '+diagValue(x.peer)+' | PC '+diagValue(x.pc)+' | ICE '+diagValue(x.ice)+' | Gather '+diagValue(x.gathering)+' | Signal '+diagValue(x.signaling),
+        'Tracks: Mic '+diagValue(x.mic)+' | Camera '+diagValue(x.camera),
+        'Media: Send '+JSON.stringify(x.senders)+' | Receive '+JSON.stringify(x.receivers)];
+    if(x.callMode==='VIDEO CALL')out.push('Video: Local '+JSON.stringify(x.localVideoElement)+' | Remote '+JSON.stringify(x.remoteVideoElement));
+    out.push('Playback: '+JSON.stringify(x.audioPlayback));
+    out.push('Timing: '+Object.keys(x.timing).map(function(k){return k+'='+x.timing[k];}).join(' | '));
+    out.push('Network: '+JSON.stringify(x.network||'N/A'));
+    out.push('RTP: '+JSON.stringify(x.stats));
+    if(x.statsDelta)out.push('RTP change (1.5s): '+JSON.stringify(x.statsDelta));
+    if(x.statsError)out.push('Stats error: '+x.statsError);
+    out.push('Finding: '+(f.issues.length?f.issues.join(' | '):'No failure proven'));
+    if(f.notes.length)out.push('Note: '+f.notes.join(' | '));
     return out.join('\n');
 }
 function renderCombinedDiagnostics(){
