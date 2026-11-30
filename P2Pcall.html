@@ -405,7 +405,7 @@ function diagCollectSnapshot(){
         localVideoElement:typeof localVideo!=='undefined'&&localVideo?{present:true,paused:localVideo.paused,width:localVideo.videoWidth,height:localVideo.videoHeight,currentTime:localVideo.currentTime}:{present:false},
         remoteVideoElement:typeof remoteVideo!=='undefined'&&remoteVideo?{present:true,paused:remoteVideo.paused,width:remoteVideo.videoWidth,height:remoteVideo.videoHeight,currentTime:remoteVideo.currentTime}:{present:false},
         audioPlayback:typeof remoteAudio!=='undefined'&&remoteAudio?{present:true,paused:remoteAudio.paused,muted:remoteAudio.muted,volume:remoteAudio.volume}:{present:false},
-        timing:{media:diagDelta('mediaStart','media'),iceGathering:diagDelta('iceStart','ice'),peerReady:diagDelta('peerStart','peer'),dataChannel:diagDelta('dataStart','data'),acceptToCall:diagDelta('accept','call'),callToIceCheck:diagDelta('call','checking'),iceCheckToConnected:diagDelta('checking','connected'),iceConnectedToStream:diagDelta('connected','stream')},
+        timing:{media:diagDelta('mediaStart','media'),iceConfig:diagDelta('iceStart','ice'),iceGathering:diagDelta('iceGatheringStart','iceGatheringComplete'),peerReady:diagDelta('peerStart','peer'),dataChannel:diagDelta('dataStart','data'),acceptToCall:diagDelta('accept','call'),callToAccept:diagDelta('call','accept'),callToIceCheck:diagDelta('call','checking'),iceCheckToConnected:diagDelta('checking','connected'),iceConnectedToStream:diagDelta('connected','stream')},
         stats:[],statsDelta:null,statsWindow:'1.5s',statsError:null
     };
     if(!pc||typeof pc.getStats!=='function')return Promise.resolve(snap);
@@ -420,7 +420,7 @@ function diagCollectSnapshot(){
             }
             if(x.type==='inbound-rtp'||x.type==='outbound-rtp'){
                 var q={type:x.type,kind:x.kind||x.mediaType||'unknown'};
-                ['bytesSent','bytesReceived','packetsSent','packetsReceived','packetsLost','jitter','framesSent','framesReceived','framesEncoded','framesDecoded','framesDropped','framesPerSecond','frameWidth','frameHeight','qualityLimitationReason'].forEach(function(k){if(x[k]!==undefined&&x[k]!==null)q[k]=x[k];});
+                ['bytesSent','bytesReceived','packetsSent','packetsReceived','packetsLost','jitter','framesSent','framesReceived','framesEncoded','framesDecoded','framesDropped','framesPerSecond','frameWidth','frameHeight','qualityLimitationReason','audioLevel','totalAudioEnergy','totalSamplesReceived','concealedSamples','concealmentEvents','jitterBufferDelay','jitterBufferEmittedCount'].forEach(function(k){if(x[k]!==undefined&&x[k]!==null)q[k]=x[k];});
                 a.push(q);
             }else if(x.type==='media-source'){
                 var m={type:'media-source',kind:x.kind||'unknown'};
@@ -438,6 +438,14 @@ function diagCollectSnapshot(){
                 ['bytesSent','bytesReceived','packetsSent','packetsReceived','packetsLost','framesSent','framesReceived','framesEncoded','framesDecoded','framesDropped'].forEach(function(k){if(typeof b[k]==='number'&&typeof a[k]==='number')d[k]=Math.max(0,b[k]-a[k]);});
                 if(b.jitter!==undefined)d.jitterMs=+(b.jitter*1000).toFixed(1);
                 if(b.framesPerSecond!==undefined)d.fps=+b.framesPerSecond.toFixed(1);
+                if(b.type==='media-source'&&b.kind==='audio'){
+                    if(b.audioLevel!==undefined)d.audioLevel=+b.audioLevel.toFixed(5);
+                    if(typeof b.totalAudioEnergy==='number'&&typeof a.totalAudioEnergy==='number')d.audioEnergyDelta=+(b.totalAudioEnergy-a.totalAudioEnergy).toFixed(6);
+                }
+                if(b.type==='inbound-rtp'&&b.kind==='audio'){
+                    if(typeof b.concealedSamples==='number'&&typeof a.concealedSamples==='number')d.concealedSamples=Math.max(0,b.concealedSamples-a.concealedSamples);
+                    if(typeof b.concealmentEvents==='number'&&typeof a.concealmentEvents==='number')d.concealmentEvents=Math.max(0,b.concealmentEvents-a.concealmentEvents);
+                }
                 if(Object.keys(d).length>2)delta.push(d);
             });
             snap.statsDelta=delta;snap.network=second.pair||snap.network;snap.statsCapturedAt=new Date().toISOString();return snap;
@@ -1004,6 +1012,7 @@ function openDataChannelBothSides(){
 
 function setupDataConn(tc){
     if(!tc)return;
+    if(!_diagMarks.dataStart)diagMark('dataStart');
     tc.on('open',function(){
         diagMark('data');_dataConnStartedAt=0;
         if(dataConn&&dataConn!==tc&&dataConn.open){try{tc.close()}catch(e){}return}
@@ -1275,6 +1284,14 @@ function setupCall(call){
     if(pc){
         addPcListener(pc,'iceconnectionstatechange',function(){_onIceState(call)});
         addPcListener(pc,'connectionstatechange',function(){if(!callEnded&&(pc.connectionState==='connected'||pc.connectionState==='failed'||pc.connectionState==='disconnected'))_onIceState(call)});
+        addPcListener(pc,'icegatheringstatechange',function(){
+            if(pc.iceGatheringState==='gathering')diagMark('iceGatheringStart');
+            else if(pc.iceGatheringState==='complete')diagMark('iceGatheringComplete');
+        });
+        if(pc.iceGatheringState==='gathering')diagMark('iceGatheringStart');
+        else if(pc.iceGatheringState==='complete')diagMark('iceGatheringComplete')
+        if(pc.iceConnectionState==='checking')diagMark('checking');
+        else if(pc.iceConnectionState==='connected'||pc.iceConnectionState==='completed'){diagMark('checking');diagMark('connected')}
         addPcListener(pc,'track',function(ev){
             diagMediaRender();
             if(ev.track&&ev.track.kind==='video'){callType='video';applyCallView()}
