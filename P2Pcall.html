@@ -216,7 +216,7 @@ html,body{height:100%;margin:0;padding:0;overflow:hidden;background:#0f111a;back
 <div id="devices-overlay" class="sheet-overlay" onclick="closeDevices(event)">
 <div class="sheet-content" onclick="event.stopPropagation()">
 <div class="sheet-header">Devices</div>
-<div class="device-group"><h3>MICROPHONE / SPEAKER</h3><div class="device-list" id="device-list-container"></div></div>
+<div class="device-group"><h3>MICROPHONE / AUDIO ROUTE</h3><div class="device-list" id="device-list-container"></div></div>
 <button class="done-btn" onclick="closeDevices()">Done</button>
 </div>
 </div>
@@ -554,7 +554,7 @@ diagMark('page');var _browserDiag=$('browser-capabilities');if(_browserDiag){_br
 var currentStep='STEP1_PREWARM',_stepEnteredAt=Date.now(),_step3AttemptCount=0,_receiverHasAccepted=false;
 function setStep(s){if(currentStep!==s){currentStep=s;_stepEnteredAt=Date.now()}}
 
-var peer=null,activeCall=null,localStream=null,dataConn=null,_dataConnStartedAt=0,currentMicId=null,_micFallbackActive=false,_micPromptInProgress=false,_mediaInitPromise=null,_cachedAudioInputs=[],_devicesLoadedOnce=false,_appStarting=false,_peerReady=false,_callEverConnected=false,_gotRemoteStream=false,_mediaReadyDone=false,_hasRealCameraStream=false,_ncBusy=false,_callSeq=0,_disconnectedSince=0,_stepLoopTimer=null,_audioPlayTimer=null,_statsTimer=null,_prevInBytes=0,_hasInboundAudioFlow=false,isMuted=false,isVideoOff=false,callEnded=false,noiseMode='off',qualityMode=(P.quality&&QUALITY_PRESETS[P.quality])?P.quality:(callType==='video'?'sd':'ultra'),_modeUpdatedAt=0,_noiseModeManuallySelected=false,_unsupportedNoiseModes={enc:false,nc:false,off:false,raw:false},callTimerInterval=null,callSeconds=0,lastTap=0,_bgWorker=null,_bgFallbackTimer=null,_unlockCtx=null,_callNotificationSW=null,_cameraFacing='user',_cameraSwitchBusy=false,_remoteVideoRefreshAsked=false,_localVideoRefreshBusy=false,_lastLocalVideoRefreshAt=0,_localVideoRecoveryCount=0,_adaptiveVideoLevel=1,_lastAdaptiveAt=0;
+var peer=null,activeCall=null,localStream=null,dataConn=null,_dataConnStartedAt=0,currentMicId=null,_micFallbackActive=false,_micPromptInProgress=false,_mediaInitPromise=null,_cachedAudioInputs=[],_devicesLoadedOnce=false,_audioSwitchBusy=false,_appStarting=false,_peerReady=false,_callEverConnected=false,_gotRemoteStream=false,_mediaReadyDone=false,_hasRealCameraStream=false,_ncBusy=false,_callSeq=0,_disconnectedSince=0,_stepLoopTimer=null,_audioPlayTimer=null,_statsTimer=null,_prevInBytes=0,_hasInboundAudioFlow=false,isMuted=false,isVideoOff=false,callEnded=false,noiseMode='off',qualityMode=(P.quality&&QUALITY_PRESETS[P.quality])?P.quality:(callType==='video'?'sd':'ultra'),_modeUpdatedAt=0,_noiseModeManuallySelected=false,_unsupportedNoiseModes={enc:false,nc:false,off:false,raw:false},callTimerInterval=null,callSeconds=0,lastTap=0,_bgWorker=null,_bgFallbackTimer=null,_unlockCtx=null,_callNotificationSW=null,_cameraFacing='user',_cameraSwitchBusy=false,_remoteVideoRefreshAsked=false,_localVideoRefreshBusy=false,_lastLocalVideoRefreshAt=0,_localVideoRecoveryCount=0,_adaptiveVideoLevel=1,_lastAdaptiveAt=0;
 
 function $(id){return document.getElementById(id)}
 var remoteVideo=$('remote-video'),localVideo=$('local-video'),remoteAudio=$('remote-audio'),statusText=$('call-status'),lockOverlay=$('lock-overlay');
@@ -1340,25 +1340,36 @@ function openDevices(){$('devices-overlay').classList.add('active');var c=$('dev
 function closeDevices(e){if(e&&e.target!==e.currentTarget)return;$('devices-overlay').classList.remove('active')}
 
 function switchAudio(id){
-    var ns=null,nt=null,targetId=(id==='default')?null:id;
-    currentMicId=targetId;
-    $('device-list-container').innerHTML=renderDeviceListHtml(_cachedAudioInputs);
-    closeDevices();
+    if(_audioSwitchBusy)return;
+    var ns=null,nt=null,targetId=(id==='default')?null:id,previousMicId=currentMicId;
+    _audioSwitchBusy=true;
+    var list=$('device-list-container');
+    if(list)list.innerHTML='<div style="padding:16px;color:#aaa">Switching audio route…</div>';
 
-    getUserMediaWithTimeout({audio:getAudioConstraints(targetId,noiseMode)},10000)
-    .catch(function(){noiseMode='off';updateNoiseUI();return getUserMediaWithTimeout({audio:getAudioConstraints(targetId,'off')},10000)})
-    .then(function(s){ns=s;nt=s.getAudioTracks()[0];if(!nt||nt.readyState!=='live')throw new Error('No track');return swapAudioStreamAndSender(ns,nt,!isMuted)})
+    /* Android Chrome exposes some communication routes (Speakerphone/Earpiece)
+       as audioinput devices. Switching them requires a fresh capture track.
+       Keep the old sender track alive until replaceTrack succeeds. */
+    getUserMediaWithTimeout({audio:getAudioConstraints(targetId,noiseMode)},12000)
+    .catch(function(){return getUserMediaWithTimeout({audio:getAudioConstraints(targetId,'off')},12000)})
+    .then(function(s){
+        ns=s;nt=s&&s.getAudioTracks?s.getAudioTracks()[0]:null;
+        if(!nt||nt.readyState!=='live')throw new Error('New audio track is not live');
+        return swapAudioStreamAndSender(ns,nt,!isMuted);
+    })
     .then(function(){
+        currentMicId=targetId;
         _micFallbackActive=false;
-        refreshDeviceCache().then(function(){
-            if($('devices-overlay').classList.contains('active'))$('device-list-container').innerHTML=renderDeviceListHtml(_cachedAudioInputs);
-        });
+        closeDevices();
+        refreshDeviceCache();
         forcePlay();
         if(_callEverConnected)_restoreTimerDisplay();
-    }).catch(function(){
-        if(nt)try{nt.stop()}catch(e){}
-        if(ns){var tr=ns.getTracks();for(var i=0;i<tr.length;i++)try{tr[i].stop()}catch(e){}}
-    });
+    }).catch(function(err){
+        currentMicId=previousMicId;
+        if(nt&&nt!==((localStream&&localStream.getAudioTracks&&localStream.getAudioTracks()[0])||null))try{nt.stop()}catch(e){}
+        if(ns){var tr=ns.getTracks();for(var i=0;i<tr.length;i++)if(tr[i]!==nt)try{tr[i].stop()}catch(e){}}
+        if(list){list.innerHTML=renderDeviceListHtml(_cachedAudioInputs);}
+        setStatusMessage('Audio route switch failed. Previous audio kept.','warn');
+    }).then(function(){_audioSwitchBusy=false;});
 }
 function toggleMic(){
     isMuted=!isMuted;
