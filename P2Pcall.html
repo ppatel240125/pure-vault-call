@@ -216,7 +216,7 @@ html,body{height:100%;margin:0;padding:0;overflow:hidden;background:#0f111a;back
 <div id="devices-overlay" class="sheet-overlay" onclick="closeDevices(event)">
 <div class="sheet-content" onclick="event.stopPropagation()">
 <div class="sheet-header">Devices</div>
-<div class="device-group"><h3>MICROPHONE INPUT</h3><div class="device-list" id="device-list-container"></div></div><div class="device-group"><h3>CALL AUDIO OUTPUT</h3><div class="device-list" id="audio-output-list-container"><div style="padding:12px;color:#aaa">Checking available outputs…</div></div></div>
+<div class="device-group"><h3>MICROPHONE / SPEAKER</h3><div class="device-list" id="device-list-container"></div></div>
 <button class="done-btn" onclick="closeDevices()">Done</button>
 </div>
 </div>
@@ -554,7 +554,7 @@ diagMark('page');var _browserDiag=$('browser-capabilities');if(_browserDiag){_br
 var currentStep='STEP1_PREWARM',_stepEnteredAt=Date.now(),_step3AttemptCount=0,_receiverHasAccepted=false;
 function setStep(s){if(currentStep!==s){currentStep=s;_stepEnteredAt=Date.now()}}
 
-var peer=null,activeCall=null,localStream=null,dataConn=null,_dataConnStartedAt=0,currentMicId=null,_micFallbackActive=false,_micPromptInProgress=false,_mediaInitPromise=null,_cachedAudioInputs=[],_devicesLoadedOnce=false,_audioSwitchBusy=false,_appStarting=false,_peerReady=false,_callEverConnected=false,_gotRemoteStream=false,_mediaReadyDone=false,_hasRealCameraStream=false,_ncBusy=false,_callSeq=0,_disconnectedSince=0,_stepLoopTimer=null,_audioPlayTimer=null,_statsTimer=null,_prevInBytes=0,_hasInboundAudioFlow=false,isMuted=false,isVideoOff=false,callEnded=false,noiseMode='off',qualityMode=(P.quality&&QUALITY_PRESETS[P.quality])?P.quality:(callType==='video'?'sd':'ultra'),_modeUpdatedAt=0,_noiseModeManuallySelected=false,_unsupportedNoiseModes={enc:false,nc:false,off:false,raw:false},callTimerInterval=null,callSeconds=0,lastTap=0,_bgWorker=null,_bgFallbackTimer=null,_unlockCtx=null,_callNotificationSW=null,_cameraFacing='user',_cameraSwitchBusy=false,_remoteVideoRefreshAsked=false,_localVideoRefreshBusy=false,_lastLocalVideoRefreshAt=0,_localVideoRecoveryCount=0,_adaptiveVideoLevel=1,_lastAdaptiveAt=0;
+var peer=null,activeCall=null,localStream=null,dataConn=null,_dataConnStartedAt=0,currentMicId=null,_micFallbackActive=false,_micPromptInProgress=false,_mediaInitPromise=null,_cachedAudioInputs=[],_audioSwitchSeq=0,_devicesLoadedOnce=false,_appStarting=false,_peerReady=false,_callEverConnected=false,_gotRemoteStream=false,_mediaReadyDone=false,_hasRealCameraStream=false,_ncBusy=false,_callSeq=0,_disconnectedSince=0,_stepLoopTimer=null,_audioPlayTimer=null,_statsTimer=null,_prevInBytes=0,_hasInboundAudioFlow=false,isMuted=false,isVideoOff=false,callEnded=false,noiseMode='off',qualityMode=(P.quality&&QUALITY_PRESETS[P.quality])?P.quality:(callType==='video'?'sd':'ultra'),_modeUpdatedAt=0,_noiseModeManuallySelected=false,_unsupportedNoiseModes={enc:false,nc:false,off:false,raw:false},callTimerInterval=null,callSeconds=0,lastTap=0,_bgWorker=null,_bgFallbackTimer=null,_unlockCtx=null,_callNotificationSW=null,_cameraFacing='user',_cameraSwitchBusy=false,_remoteVideoRefreshAsked=false,_localVideoRefreshBusy=false,_lastLocalVideoRefreshAt=0,_localVideoRecoveryCount=0,_adaptiveVideoLevel=1,_lastAdaptiveAt=0;
 
 function $(id){return document.getElementById(id)}
 var remoteVideo=$('remote-video'),localVideo=$('local-video'),remoteAudio=$('remote-audio'),statusText=$('call-status'),lockOverlay=$('lock-overlay');
@@ -834,8 +834,12 @@ function selectNoiseMode(targetMode,isSilent){
     });
 }
 function acquireBestSupportedAudio(videoConstraints){
-    if(isLegacyDevice&&!_noiseModeManuallySelected&&(!currentMicId||currentMicId==='default')){
+    /* Default microphone policy: start with the browser/OS default input and
+       no optional audio-processing constraints. This avoids filter negotiation
+       delaying microphone startup on older Android devices. */
+    if(!_noiseModeManuallySelected&&(!currentMicId||currentMicId==='default')){
         return getUserMediaWithTimeout({audio:true,video:videoConstraints||false},15000).then(function(s){
+            currentMicId=null;
             noiseMode='off';updateNoiseUI();return s;
         });
     }
@@ -1327,69 +1331,68 @@ function selectQualityMode(m){if(!QUALITY_PRESETS[m])return;qualityMode=m;_modeU
 function updateSaverUI(){var defQ=callType==='video'?QUALITY_PRESETS.sd:QUALITY_PRESETS.ultra;var q=QUALITY_PRESETS[qualityMode]||defQ,b=$('saver-btn'),t=$('saver-text'),i=b.querySelector('.icon');b.className='ctrl-btn '+q.className;if(i)i.innerText=q.icon;if(t)t.innerText=q.label;var it=document.querySelectorAll('#quality-list-container .device-item');for(var x=0;x<it.length;x++)if(it[x].getAttribute('data-qmode')===qualityMode)it[x].classList.add('active');else it[x].classList.remove('active')}
 updateSaverUI();
 
-function isRouteLikeInput(d){
-    var label=String((d&&d.label)||'').toLowerCase();
-    return label.indexOf('speakerphone')!==-1||label.indexOf('earpiece')!==-1||label.indexOf('headset earpiece')!==-1;
-}
 function renderDeviceListHtml(mics){
-    var chk='<svg class="check-icon" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>';
-    var h='<div class="device-item '+(!currentMicId||currentMicId==='default'?'active':'')+'" onclick="switchAudio(\'default\')"><span>Default microphone</span>'+chk+'</div>',list=mics||[],shown=0;
-    for(var i=0;i<list.length;i++){
-        var d=list[i];if(!d.deviceId||d.deviceId==='default'||d.deviceId==='communications'||isRouteLikeInput(d))continue;
-        var l=d.label||('Microphone '+(i+1));
-        h+='<div class="device-item '+(currentMicId===d.deviceId?'active':'')+'" onclick="switchAudio(\''+d.deviceId+'\')"><span>'+l+'</span>'+chk+'</div>';shown++;
-    }
-    if(!shown)h+='<div style="padding:10px 12px;color:#aaa;font-size:12px">No separate microphone devices listed. Default microphone remains active.</div>';
+    var chk='<svg class="check-icon" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>',h='<div class="device-item '+(!currentMicId||currentMicId==='default'?'active':'')+'" onclick="switchAudio(\'default\')"><span>Default</span>'+chk+'</div>',list=mics||[];
+    for(var i=0;i<list.length;i++){var d=list[i];if(!d.deviceId||d.deviceId==='default'||d.deviceId==='communications')continue;var l=d.label||('Microphone '+(i+1));if(strContains(l,'Speakerphone'))l='Speakerphone';if(strContains(l,'Earpiece'))l='Headset earpiece';h+='<div class="device-item '+(currentMicId===d.deviceId?'active':'')+'" onclick="switchAudio(\''+d.deviceId+'\')"><span>'+l+'</span>'+chk+'</div>'}
     return h;
-}
-function renderAudioOutputHtml(outputs){
-    var box=$('audio-output-list-container');if(!box)return;
-    var chk='<svg class="check-icon" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>';
-    var el=remoteAudio,canSink=!!(el&&typeof el.setSinkId==='function');
-    if(!canSink){box.innerHTML='<div style="padding:12px;color:#fbbf24;font-size:12px;line-height:1.45">આ Android Chromeમાં વેબ પેજથી Earpiece / Speaker ને અલગથી પસંદ કરવાની API ઉપલબ્ધ નથી. હાલનું Android call audio routing જળવાશે. અહીંથી ખોટો microphone બદલાશે નહીં.</div>';return;}
-    var list=outputs||[],h='<div class="device-item active" onclick="selectAudioOutput(\'default\')"><span>System default output</span>'+chk+'</div>',count=0;
-    for(var i=0;i<list.length;i++){
-        var d=list[i];if(!d.deviceId||d.deviceId==='default'||d.deviceId==='communications')continue;
-        var label=d.label||('Audio output '+(i+1));
-        h+='<div class="device-item" onclick="selectAudioOutput(\''+d.deviceId+'\')"><span>'+label+'</span>'+chk+'</div>';count++;
-    }
-    if(!count)h+='<div style="padding:10px 12px;color:#aaa;font-size:12px">No separately selectable output devices exposed by browser.</div>';
-    box.innerHTML=h;
 }
 function refreshDeviceCache(){
     if(!navigator.mediaDevices||!navigator.mediaDevices.enumerateDevices){_devicesLoadedOnce=true;return Promise.resolve(_cachedAudioInputs)}
-    return navigator.mediaDevices.enumerateDevices().then(function(all){
-        var inp=[],out=[];for(var i=0;i<all.length;i++){if(all[i].kind==='audioinput')inp.push(all[i]);else if(all[i].kind==='audiooutput')out.push(all[i]);}
-        _cachedAudioInputs=inp;_devicesLoadedOnce=true;
-        if($('devices-overlay').classList.contains('active')){$('device-list-container').innerHTML=renderDeviceListHtml(_cachedAudioInputs);renderAudioOutputHtml(out)}
-        return _cachedAudioInputs;
-    }).catch(function(){_devicesLoadedOnce=true;renderAudioOutputHtml([]);return _cachedAudioInputs});
+    return navigator.mediaDevices.enumerateDevices().then(function(all){var inp=[];for(var i=0;i<all.length;i++)if(all[i].kind==='audioinput')inp.push(all[i]);_cachedAudioInputs=inp;_devicesLoadedOnce=true;if($('devices-overlay').classList.contains('active'))$('device-list-container').innerHTML=renderDeviceListHtml(_cachedAudioInputs);return _cachedAudioInputs}).catch(function(){_devicesLoadedOnce=true;return _cachedAudioInputs});
 }
-function openDevices(){
-    $('devices-overlay').classList.add('active');var c=$('device-list-container');
-    if(_devicesLoadedOnce){c.innerHTML=renderDeviceListHtml(_cachedAudioInputs);}
-    else c.innerHTML='<div style="padding:16px;color:#aaa">Loading microphones…</div>';
-    refreshDeviceCache().then(function(m){c.innerHTML=renderDeviceListHtml(m)});
-}
+function openDevices(){$('devices-overlay').classList.add('active');var c=$('device-list-container');if(_devicesLoadedOnce){c.innerHTML=renderDeviceListHtml(_cachedAudioInputs);refreshDeviceCache()}else{c.innerHTML='<div style="padding:16px;color:#aaa">Loading...</div>';refreshDeviceCache().then(function(m){c.innerHTML=renderDeviceListHtml(m)})}}
 function closeDevices(e){if(e&&e.target!==e.currentTarget)return;$('devices-overlay').classList.remove('active')}
-function selectAudioOutput(id){
-    var el=remoteAudio;if(!el||typeof el.setSinkId!=='function'){setStatusMessage('Separate audio output selection is not supported by this browser.','warn');return;}
-    el.setSinkId(id==='default'?'':id).then(function(){setStatusMessage('Audio output changed.','');refreshDeviceCache()}).catch(function(){setStatusMessage('Audio output switch failed; previous output kept.','warn')});
-}
+
 function switchAudio(id){
-    if(_audioSwitchBusy)return;
-    var targetId=(id==='default')?null:id;
-    var selected=null;for(var i=0;i<_cachedAudioInputs.length;i++)if(_cachedAudioInputs[i].deviceId===targetId)selected=_cachedAudioInputs[i];
-    /* Never treat Android's pseudo Speakerphone/Earpiece route entries as microphones. */
-    if(selected&&isRouteLikeInput(selected)){setStatusMessage('This is an audio route, not a microphone. Microphone was not changed.','warn');return;}
-    var ns=null,nt=null,previousMicId=currentMicId;_audioSwitchBusy=true;
-    var list=$('device-list-container');if(list)list.innerHTML='<div style="padding:16px;color:#aaa">Switching microphone…</div>';
-    getUserMediaWithTimeout({audio:getAudioConstraints(targetId,noiseMode)},12000)
-    .catch(function(){return getUserMediaWithTimeout({audio:getAudioConstraints(targetId,'off')},12000)})
-    .then(function(s){ns=s;nt=s&&s.getAudioTracks?s.getAudioTracks()[0]:null;if(!nt||nt.readyState!=='live')throw new Error('New microphone track is not live');return swapAudioStreamAndSender(ns,nt,!isMuted)})
-    .then(function(){currentMicId=targetId;_micFallbackActive=false;closeDevices();refreshDeviceCache();if(_callEverConnected)_restoreTimerDisplay()})
-    .catch(function(){currentMicId=previousMicId;if(nt&&nt!==((localStream&&localStream.getAudioTracks&&localStream.getAudioTracks()[0])||null))try{nt.stop()}catch(e){}if(ns){var tr=ns.getTracks();for(var i=0;i<tr.length;i++)if(tr[i]!==nt)try{tr[i].stop()}catch(e){}}if(list)list.innerHTML=renderDeviceListHtml(_cachedAudioInputs);setStatusMessage('Microphone switch failed. Previous microphone kept.','warn')})
-    .then(function(){_audioSwitchBusy=false;});
+    var seq=++_audioSwitchSeq,ns=null,nt=null,targetId=(id==='default')?null:id;
+    var list=_cachedAudioInputs||[],selected=null;
+    for(var i=0;i<list.length;i++)if(list[i].deviceId===targetId)selected=list[i];
+    closeDevices();
+
+    /* Android 8 route switch: request the selected endpoint explicitly first.
+       Do not stop/replace the current sender until a LIVE replacement track exists. */
+    function stopStream(st){if(!st)return;try{var ts=st.getTracks();for(var z=0;z<ts.length;z++)ts[z].stop()}catch(e){}}
+    function requestRoute(exact){
+        /* The Default microphone is deliberately requested with plain audio:true:
+           no noise/voice filters and no device pinning. */
+        var audio=targetId?getAudioConstraints(null,noiseMode):true;
+        if(targetId){
+            if(audio===true)audio={};
+            else audio=Object.assign({},audio||{});
+            audio.deviceId=exact?{exact:targetId}:{ideal:targetId};
+        }
+        return new Promise(function(resolve,reject){
+            var settled=false,tm=setTimeout(function(){if(!settled){settled=true;var e=new Error('Audio route request timeout');e.name='TimeoutError';reject(e)}},9000),req;
+            try{req=navigator.mediaDevices.getUserMedia({audio:audio})}catch(e){clearTimeout(tm);reject(e);return}
+            Promise.resolve(req).then(function(st){
+                if(settled||seq!==_audioSwitchSeq||callEnded){stopStream(st);return}
+                settled=true;clearTimeout(tm);resolve(st);
+            }).catch(function(e){if(settled)return;settled=true;clearTimeout(tm);reject(e)});
+        });
+    }
+    requestRoute(!!targetId).catch(function(err){
+        if(seq!==_audioSwitchSeq)throw err;
+        /* Retry with ideal only when Android/Chrome rejects exact device selection. */
+        if(targetId&&(err.name==='OverconstrainedError'||err.name==='NotFoundError'||err.name==='TypeError'))return requestRoute(false);
+        throw err;
+    }).then(function(st){
+        if(seq!==_audioSwitchSeq||callEnded){stopStream(st);return}
+        ns=st;nt=ns&&ns.getAudioTracks?ns.getAudioTracks()[0]:null;
+        if(!nt||nt.readyState!=='live')throw new Error('Selected audio endpoint did not provide a live track');
+        return swapAudioStreamAndSender(ns,nt,!isMuted).then(function(){
+            if(seq!==_audioSwitchSeq)return;
+            currentMicId=targetId;
+            _micFallbackActive=false;
+            bindAudioTrackHealth(nt);nt.enabled=!isMuted;
+            forcePlay();
+            refreshDeviceCache();
+            if(_callEverConnected)_restoreTimerDisplay();
+        });
+    }).catch(function(){
+        /* A failed route change must leave the previous working microphone intact. */
+        if(nt&&nt!==((localStream&&localStream.getAudioTracks&&localStream.getAudioTracks()[0])||null))try{nt.stop()}catch(e){}
+        if(ns){var tracks=ns.getTracks();for(var j=0;j<tracks.length;j++)if(tracks[j]!==nt)try{tracks[j].stop()}catch(e){}}
+    });
 }
 function toggleMic(){
     isMuted=!isMuted;
