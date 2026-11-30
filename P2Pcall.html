@@ -587,7 +587,9 @@ function isPlaceholderPeerName(n){return !n||n==='Connecting...'||n==='Peer'||n=
 function updateUI(){$('peer-name').innerText=peerName;$('audio-avatar').innerText=peerName!=='Connecting...'?peerName.charAt(0):'?';updateMediaSessionMetadata()}
 function acceptRemoteName(n){
     var clean=String(n||'').trim();
-    if(!clean||isPlaceholderPeerName(clean))return;
+    /* User 1 / User 2 are valid fallback labels supplied by the parent app.
+       Reject only empty/generic placeholders; never block the name handshake. */
+    if(!clean||clean==='Connecting...'||clean==='Peer'||clean==='User')return;
     if(peerName!==clean){peerName=clean;updateUI()}
 }
 updateUI();
