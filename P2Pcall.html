@@ -1347,58 +1347,54 @@ function closeDevices(e){if(e&&e.target!==e.currentTarget)return;$('devices-over
 
 function switchAudio(id){
     var seq=++_audioSwitchSeq,ns=null,nt=null,targetId=(id==='default')?null:id;
-    var list=_cachedAudioInputs||[],selected=null;
-    for(var i=0;i<list.length;i++)if(list[i].deviceId===targetId)selected=list[i];
+    var list=_cachedAudioInputs||[];
     closeDevices();
 
-    /* Android 8 route switch: request the selected endpoint explicitly first.
-       Do not stop/replace the current sender until a LIVE replacement track exists. */
-    function stopStream(st){if(!st)return;try{var ts=st.getTracks();for(var z=0;z<ts.length;z++)ts[z].stop()}catch(e){}}
+    function stopStream(st){if(!st)return;try{st.getTracks().forEach(function(t){try{t.stop()}catch(e){}})}catch(e){}}
     function requestRoute(exact){
-        /* The Default microphone is deliberately requested with plain audio:true:
-           no noise/voice filters and no device pinning. */
-        /* Keep the selected Android endpoint (including Headset earpiece),
-           but capture it in Natural Audio mode. This avoids switching the
-           endpoint and simultaneously enabling browser echo/noise processing. */
-        var audio=targetId?getAudioConstraints(null,'raw'):getAudioConstraints(null,'raw');
+        /* Keep Android's existing Earpiece/Speakerphone endpoint selection,
+           but use the known working echo-safe microphone profile. */
+        var audio=getAudioConstraints(targetId,'off');
         if(targetId){
             if(audio===true)audio={};
             else audio=Object.assign({},audio||{});
             audio.deviceId=exact?{exact:targetId}:{ideal:targetId};
         }
-        return new Promise(function(resolve,reject){
-            var settled=false,tm=setTimeout(function(){if(!settled){settled=true;var e=new Error('Audio route request timeout');e.name='TimeoutError';reject(e)}},9000),req;
-            try{req=navigator.mediaDevices.getUserMedia({audio:audio})}catch(e){clearTimeout(tm);reject(e);return}
-            Promise.resolve(req).then(function(st){
-                if(settled||seq!==_audioSwitchSeq||callEnded){stopStream(st);return}
-                settled=true;clearTimeout(tm);resolve(st);
-            }).catch(function(e){if(settled)return;settled=true;clearTimeout(tm);reject(e)});
+        return getUserMediaWithTimeout({audio:audio},10000).then(function(st){
+            if(seq!==_audioSwitchSeq||callEnded){stopStream(st);throw new Error('Audio route change superseded')}
+            return st;
         });
     }
     requestRoute(!!targetId).catch(function(err){
         if(seq!==_audioSwitchSeq)throw err;
-        /* Retry with ideal only when Android/Chrome rejects exact device selection. */
         if(targetId&&(err.name==='OverconstrainedError'||err.name==='NotFoundError'||err.name==='TypeError'))return requestRoute(false);
         throw err;
     }).then(function(st){
         if(seq!==_audioSwitchSeq||callEnded){stopStream(st);return}
         ns=st;nt=ns&&ns.getAudioTracks?ns.getAudioTracks()[0]:null;
         if(!nt||nt.readyState!=='live')throw new Error('Selected audio endpoint did not provide a live track');
+        nt.enabled=!isMuted;
         return swapAudioStreamAndSender(ns,nt,!isMuted).then(function(){
             if(seq!==_audioSwitchSeq)return;
             currentMicId=targetId;
-            noiseMode='raw';
+            noiseMode='off';
             _micFallbackActive=false;
             bindAudioTrackHealth(nt);nt.enabled=!isMuted;
             updateNoiseUI();
+            /* Re-attach/restart the remote playback element after Android route changes. */
+            if(activeCall&&activeCall.peerConnection){
+                var rs=getRemoteStreamFromPc(activeCall.peerConnection);
+                if(rs)_attachStreamToPlayers(rs);
+            }
             forcePlay();
             refreshDeviceCache();
             if(_callEverConnected)_restoreTimerDisplay();
         });
     }).catch(function(){
-        /* A failed route change must leave the previous working microphone intact. */
+        /* Do not disturb the previous working mic/playback if route acquisition fails. */
         if(nt&&nt!==((localStream&&localStream.getAudioTracks&&localStream.getAudioTracks()[0])||null))try{nt.stop()}catch(e){}
         if(ns){var tracks=ns.getTracks();for(var j=0;j<tracks.length;j++)if(tracks[j]!==nt)try{tracks[j].stop()}catch(e){}}
+        forcePlay();
     });
 }
 function toggleMic(){
