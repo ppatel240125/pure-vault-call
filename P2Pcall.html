@@ -177,7 +177,7 @@ html,body{height:100%;margin:0;padding:0;overflow:hidden;background:#0f111a;back
 <svg class="check-icon" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
 </div>
 <div class="device-item active" data-nmode="off" onclick="selectNoiseMode('off')">
-<div class="q-item-info"><div class="q-item-title">🎙️ Standard Voice <span class="q-badge" data-default-badge="Echo-Safe">Echo-Safe</span></div><div class="q-item-desc">Balanced echo cancellation for clear voice calls</div></div>
+<div class="q-item-info"><div class="q-item-title">🎙️ Natural Audio <span class="q-badge" data-default-badge="Default">Default</span></div><div class="q-item-desc">No optional filter; uses the browser default microphone processing</div></div>
 <svg class="check-icon" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
 </div>
 <div class="device-item" data-nmode="raw" onclick="selectNoiseMode('raw')">
@@ -554,7 +554,7 @@ diagMark('page');var _browserDiag=$('browser-capabilities');if(_browserDiag){_br
 var currentStep='STEP1_PREWARM',_stepEnteredAt=Date.now(),_step3AttemptCount=0,_receiverHasAccepted=false;
 function setStep(s){if(currentStep!==s){currentStep=s;_stepEnteredAt=Date.now()}}
 
-var peer=null,activeCall=null,localStream=null,dataConn=null,_dataConnStartedAt=0,currentMicId=null,_micFallbackActive=false,_micPromptInProgress=false,_mediaInitPromise=null,_cachedAudioInputs=[],_audioSwitchSeq=0,_devicesLoadedOnce=false,_appStarting=false,_peerReady=false,_callEverConnected=false,_gotRemoteStream=false,_mediaReadyDone=false,_hasRealCameraStream=false,_ncBusy=false,_callSeq=0,_disconnectedSince=0,_stepLoopTimer=null,_audioPlayTimer=null,_statsTimer=null,_prevInBytes=0,_hasInboundAudioFlow=false,isMuted=false,isVideoOff=false,callEnded=false,noiseMode='off',qualityMode=(P.quality&&QUALITY_PRESETS[P.quality])?P.quality:(callType==='video'?'sd':'ultra'),_modeUpdatedAt=0,_noiseModeManuallySelected=false,_unsupportedNoiseModes={enc:false,nc:false,off:false,raw:false},callTimerInterval=null,callSeconds=0,lastTap=0,_bgWorker=null,_bgFallbackTimer=null,_unlockCtx=null,_callNotificationSW=null,_cameraFacing='user',_cameraSwitchBusy=false,_remoteVideoRefreshAsked=false,_localVideoRefreshBusy=false,_lastLocalVideoRefreshAt=0,_localVideoRecoveryCount=0,_adaptiveVideoLevel=1,_lastAdaptiveAt=0;
+var peer=null,activeCall=null,localStream=null,dataConn=null,_dataConnStartedAt=0,currentMicId=null,_micFallbackActive=false,_micPromptInProgress=false,_mediaInitPromise=null,_cachedAudioInputs=[],_audioSwitchSeq=0,_devicesLoadedOnce=false,_appStarting=false,_peerReady=false,_callEverConnected=false,_gotRemoteStream=false,_mediaReadyDone=false,_hasRealCameraStream=false,_ncBusy=false,_callSeq=0,_disconnectedSince=0,_stepLoopTimer=null,_audioPlayTimer=null,_statsTimer=null,_prevInBytes=0,_hasInboundAudioFlow=false,isMuted=false,isVideoOff=false,callEnded=false,noiseMode='raw',qualityMode=(P.quality&&QUALITY_PRESETS[P.quality])?P.quality:(callType==='video'?'sd':'ultra'),_modeUpdatedAt=0,_noiseModeManuallySelected=false,_unsupportedNoiseModes={enc:false,nc:false,off:false,raw:false},callTimerInterval=null,callSeconds=0,lastTap=0,_bgWorker=null,_bgFallbackTimer=null,_unlockCtx=null,_callNotificationSW=null,_cameraFacing='user',_cameraSwitchBusy=false,_remoteVideoRefreshAsked=false,_localVideoRefreshBusy=false,_lastLocalVideoRefreshAt=0,_localVideoRecoveryCount=0,_adaptiveVideoLevel=1,_lastAdaptiveAt=0;
 
 function $(id){return document.getElementById(id)}
 var remoteVideo=$('remote-video'),localVideo=$('local-video'),remoteAudio=$('remote-audio'),statusText=$('call-status'),lockOverlay=$('lock-overlay');
@@ -838,9 +838,11 @@ function acquireBestSupportedAudio(videoConstraints){
        no optional audio-processing constraints. This avoids filter negotiation
        delaying microphone startup on older Android devices. */
     if(!_noiseModeManuallySelected&&(!currentMicId||currentMicId==='default')){
-        return getUserMediaWithTimeout({audio:true,video:videoConstraints||false},15000).then(function(s){
+        /* Natural Audio is the startup default. Explicitly disable browser DSP
+           so Android 8 does not silently start in the echo-cancelled profile. */
+        return getUserMediaWithTimeout({audio:getAudioConstraints(null,'raw'),video:videoConstraints||false},15000).then(function(s){
             currentMicId=null;
-            noiseMode='off';updateNoiseUI();return s;
+            noiseMode='raw';updateNoiseUI();return s;
         });
     }
   
@@ -1355,7 +1357,10 @@ function switchAudio(id){
     function requestRoute(exact){
         /* The Default microphone is deliberately requested with plain audio:true:
            no noise/voice filters and no device pinning. */
-        var audio=targetId?getAudioConstraints(null,noiseMode):true;
+        /* Keep the selected Android endpoint (including Headset earpiece),
+           but capture it in Natural Audio mode. This avoids switching the
+           endpoint and simultaneously enabling browser echo/noise processing. */
+        var audio=targetId?getAudioConstraints(null,'raw'):getAudioConstraints(null,'raw');
         if(targetId){
             if(audio===true)audio={};
             else audio=Object.assign({},audio||{});
@@ -1382,8 +1387,10 @@ function switchAudio(id){
         return swapAudioStreamAndSender(ns,nt,!isMuted).then(function(){
             if(seq!==_audioSwitchSeq)return;
             currentMicId=targetId;
+            noiseMode='raw';
             _micFallbackActive=false;
             bindAudioTrackHealth(nt);nt.enabled=!isMuted;
+            updateNoiseUI();
             forcePlay();
             refreshDeviceCache();
             if(_callEverConnected)_restoreTimerDisplay();
