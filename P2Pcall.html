@@ -258,6 +258,9 @@ function bindAudioTrackHealth(tr){if(!tr)return;tr.enabled=!isMuted;tr.onended=f
 
 function swapAudioStreamAndSender(newStream,newTrack,muteFlag){
     if(!newTrack)return Promise.resolve();
+    var _swapStarted=Date.now(),_oldAudioAtStart=localStream&&localStream.getAudioTracks?localStream.getAudioTracks():[];
+    diagAudioEvent('MIC_TRACK_SWAP_BEGIN',{newTrack:diagSafeTrack(newTrack),oldTracks:_oldAudioAtStart.map(function(t){return diagSafeTrack(t)}),senderCount:(activeCall&&activeCall.peerConnection&&activeCall.peerConnection.getSenders?activeCall.peerConnection.getSenders().length:0)});
+    diagWatchAudioTrack(newTrack,'sender-swap');
     var targetMuted=(typeof muteFlag==='boolean')?muteFlag:isMuted;
     newTrack.enabled=!targetMuted;
     bindAudioTrackHealth(newTrack);
@@ -289,8 +292,9 @@ function swapAudioStreamAndSender(newStream,newTrack,muteFlag){
         var hasNew=false,curAt=localStream.getAudioTracks();
         for(var m=0;m<curAt.length;m++)if(curAt[m]===newTrack){hasNew=true;break}
         if(!hasNew)localStream.addTrack(newTrack);
-        for(var n=0;n<oldTracks.length;n++){if(oldTracks[n]!==newTrack){try{oldTracks[n].onended=null;oldTracks[n].stop()}catch(e){}}}
-        if(newStream){var extra=newStream.getTracks();for(var p=0;p<extra.length;p++){if(extra[p]!==newTrack&&extra[p].kind==='audio'){try{extra[p].stop()}catch(e){}}}}
+        for(var n=0;n<oldTracks.length;n++){if(oldTracks[n]!==newTrack){try{diagAudioEvent('OLD_MIC_TRACK_STOPPED',{track:diagSafeTrack(oldTracks[n]),reason:'replaced after sender update'});oldTracks[n].onended=null;oldTracks[n].stop()}catch(e){}}}
+        if(newStream){var extra=newStream.getTracks();for(var p=0;p<extra.length;p++){if(extra[p]!==newTrack&&extra[p].kind==='audio'){try{diagAudioEvent('EXTRA_MIC_TRACK_STOPPED',{track:diagSafeTrack(extra[p])});extra[p].stop()}catch(e){}}}}
+        diagAudioEvent('MIC_TRACK_SWAP_COMPLETE',{durationMs:Date.now()-_swapStarted,newTrack:diagSafeTrack(newTrack),localTracks:(localStream&&localStream.getAudioTracks?localStream.getAudioTracks():[]).map(function(t){return diagSafeTrack(t)})});
     });
 }
 
@@ -378,6 +382,52 @@ var _diagStart=Date.now(),_diagMarks={},_diagShown=false;
 /* ===== ON-DEMAND DIAGNOSTICS ONLY: no polling, no call setup hooks ===== */
 var _combinedDiagRequestId=null,_combinedDiagLocal=null,_combinedDiagRemote=null,_combinedDiagWaitTimer=null;
 function diagValue(v){return (v===undefined||v===null||v==='')?'N/A':String(v)}
+
+/* Audio route / permission / track timeline for evidence-based diagnosis. */
+var _diagAudioEvents=[],_diagGumCount=0,_diagGumSuccessCount=0,_diagGumDeniedCount=0,_diagPermissionState='unknown',
+    _diagLastOutboundAudioBytes=null,_diagLastInboundAudioBytes=null,_diagAudioFlowStartedAt=0,
+    _diagLastOutboundGrowthAt=0,_diagOutboundStalled=false,_diagLastInboundGrowthAt=0,_diagInboundStalled=false,
+    _selectedAudioRouteId=null,_selectedAudioRouteLabel='Default',_diagLastUserAudioActionAt=0,_diagLastUserAudioActionLabel='',_diagRtpActionLoggedAt=0,
+    _audioRouteHoldStreams=[];
+function diagAudioEvent(name,details){
+    try{
+        var item={t:Date.now(),time:new Date().toISOString(),event:name,details:details||{}};
+        _diagAudioEvents.push(item);
+        if(_diagAudioEvents.length>120)_diagAudioEvents.shift();
+    }catch(e){}
+}
+function diagMarkAudioAction(label,details){
+    _diagLastUserAudioActionAt=Date.now();_diagLastUserAudioActionLabel=label;_diagRtpActionLoggedAt=0;
+    diagAudioEvent('AUDIO_ACTION_MARK',{label:label,details:details||{}});
+}
+function diagSafeTrack(t){
+    if(!t)return null;
+    var x={kind:t.kind,id:(t.id||'').slice(0,10),label:t.label||'',readyState:t.readyState,
+        enabled:!!t.enabled,muted:!!t.muted};
+    try{if(t.getSettings)x.settings=t.getSettings()}catch(e){}
+    return x;
+}
+function diagWatchAudioTrack(t,source){
+    if(!t||t._diagAudioWatched)return;
+    try{t._diagAudioWatched=true}catch(e){}
+    diagAudioEvent('TRACK_OBSERVED',{source:source,track:diagSafeTrack(t)});
+    ['mute','unmute','ended'].forEach(function(ev){
+        try{t.addEventListener(ev,function(){diagAudioEvent('TRACK_'+ev.toUpperCase(),{source:source,track:diagSafeTrack(t)});});}catch(e){}
+    });
+}
+function diagReadMicPermission(){
+    if(!navigator.permissions||!navigator.permissions.query)return Promise.resolve(_diagPermissionState);
+    return navigator.permissions.query({name:'microphone'}).then(function(st){
+        _diagPermissionState=st.state;
+        if(!st._diagObserved){
+            st._diagObserved=true;
+            st.onchange=function(){_diagPermissionState=st.state;diagAudioEvent('MIC_PERMISSION_CHANGED',{state:st.state});};
+        }
+        return st.state;
+    }).catch(function(e){_diagPermissionState='unsupported';return _diagPermissionState;});
+}
+diagReadMicPermission();
+
 function diagTrackSummary(t){
     if(!t)return 'NOT PRESENT';
     return (t.readyState==='live'?'LIVE':'ENDED')+
@@ -406,8 +456,15 @@ function diagCollectSnapshot(){
         remoteVideoElement:typeof remoteVideo!=='undefined'&&remoteVideo?{present:true,paused:remoteVideo.paused,width:remoteVideo.videoWidth,height:remoteVideo.videoHeight,currentTime:remoteVideo.currentTime}:{present:false},
         audioPlayback:typeof remoteAudio!=='undefined'&&remoteAudio?{present:true,paused:remoteAudio.paused,muted:remoteAudio.muted,volume:remoteAudio.volume}:{present:false},
         timing:{media:diagDelta('mediaStart','media'),iceConfig:diagDelta('iceStart','ice'),iceGathering:diagDelta('iceGatheringStart','iceGatheringComplete'),peerReady:diagDelta('peerStart','peer'),dataChannel:diagDelta('dataStart','data'),acceptToCall:diagDelta('accept','call'),callToAccept:diagDelta('call','accept'),callToIceCheck:diagDelta('call','checking'),iceCheckToConnected:diagDelta('checking','connected'),iceConnectedToStream:diagDelta('connected','stream')},
+        audioRoute:{selectedLabel:_selectedAudioRouteLabel,selectedDeviceId:_selectedAudioRouteId?String(_selectedAudioRouteId).slice(0,10):'default',
+            currentMicId:currentMicId?String(currentMicId).slice(0,10):'default',
+            routeHoldStreams:_audioRouteHoldStreams.length},
+        permission:{micState:_diagPermissionState,getUserMediaCalls:_diagGumCount,getUserMediaSuccesses:_diagGumSuccessCount,deniedOrBlockedErrors:_diagGumDeniedCount},
+        audioTimeline:_diagAudioEvents.slice(-120),
         stats:[],statsDelta:null,statsWindow:'1.5s',statsError:null
     };
+    snap.permission.micState=_diagPermissionState;
+    snap.permission.note='Browser does not expose whether a native Allow prompt was visibly shown or how many taps occurred. The report counts getUserMedia attempts, successes, NotAllowed/PermissionDenied errors, permission state and timings.';
     if(!pc||typeof pc.getStats!=='function')return Promise.resolve(snap);
     function read(){return pc.getStats(null).then(function(report){
         var a=[],byId={},pair=null;
@@ -459,6 +516,10 @@ function diagFindings(x){
     else if(pc==='connected'||ice==='connected'||ice==='completed')notes.push('Peer/ICE connected');
     else notes.push('Connection state is '+diagValue(pc)+' / '+diagValue(ice)+'; not enough evidence to call it failed');
     if(x.mic==='NOT PRESENT'||String(x.mic).indexOf('ENDED')>=0)issues.push('Local microphone track missing or ended');
+    if(x.audioTimeline&&x.audioTimeline.some(function(e){return e.event==='OLD_MIC_TRACK_STOPPED';}))
+        notes.push('A microphone track was explicitly stopped during a successful track replacement; inspect the event timeline around the selected device change.');
+    if(x.audioTimeline&&x.audioTimeline.some(function(e){return e.event==='OUTBOUND_AUDIO_RTP_STALLED';}))
+        notes.push('Outbound audio RTP stopped increasing during the observed interval; compare microphone track state and sender events.');
     if(x.callMode==='VIDEO CALL'){
         if(x.camera==='NOT PRESENT'||String(x.camera).indexOf('ENDED')>=0)issues.push('Local camera track missing or ended');
         var out=x.stats.filter(function(s){return s.type==='outbound-rtp'&&s.kind==='video'});
@@ -486,6 +547,12 @@ function diagFormatOne(title,x){
         'Media: Send '+JSON.stringify(x.senders)+' | Receive '+JSON.stringify(x.receivers)];
     if(x.callMode==='VIDEO CALL')out.push('Video: Local '+JSON.stringify(x.localVideoElement)+' | Remote '+JSON.stringify(x.remoteVideoElement));
     out.push('Playback: '+JSON.stringify(x.audioPlayback));
+    out.push('Audio route: '+JSON.stringify(x.audioRoute||{}));
+    out.push('Permission: '+JSON.stringify(x.permission||{}));
+    if(x.audioTimeline&&x.audioTimeline.length){
+        out.push('AUDIO EVENT TIMELINE (oldest→newest):');
+        x.audioTimeline.forEach(function(ev){out.push(new Date(ev.t).toLocaleTimeString()+' +'+((ev.t-(x.audioTimeline[0].t||ev.t))/1000).toFixed(1)+'s '+ev.event+' '+JSON.stringify(ev.details||{}));});
+    }else out.push('Audio event timeline: no events recorded');
     out.push('Timing: '+Object.keys(x.timing).map(function(k){return k+'='+x.timing[k];}).join(' | '));
     out.push('Network: '+JSON.stringify(x.network||'N/A'));
     out.push('RTP: '+JSON.stringify(x.stats));
@@ -558,6 +625,12 @@ var peer=null,activeCall=null,localStream=null,dataConn=null,_dataConnStartedAt=
 
 function $(id){return document.getElementById(id)}
 var remoteVideo=$('remote-video'),localVideo=$('local-video'),remoteAudio=$('remote-audio'),statusText=$('call-status'),lockOverlay=$('lock-overlay');
+if(remoteAudio&&!remoteAudio._diagAudioEventsBound){
+    remoteAudio._diagAudioEventsBound=true;
+    ['play','playing','pause','waiting','stalled','ended','error'].forEach(function(ev){
+        remoteAudio.addEventListener(ev,function(){diagAudioEvent('REMOTE_AUDIO_ELEMENT_'+ev.toUpperCase(),{paused:remoteAudio.paused,muted:remoteAudio.muted,volume:remoteAudio.volume,readyState:remoteAudio.readyState,networkState:remoteAudio.networkState,error:remoteAudio.error?remoteAudio.error.code:null});});
+    });
+}
 
 function setStatusMessage(msg,lvl){if(!statusText)return;statusText.innerText=msg;statusText.className=lvl==='err'?'err-status':(lvl==='warn'?'warn-status':'')}
 
@@ -571,7 +644,7 @@ function unlockAudioHardware(){try{var Ctx=window.AudioContext||window.webkitAud
 function forcePlay(){
     unlockAudioHardware();
     if(hasAttachedStream(remoteVideo)){remoteVideo.muted=false;remoteVideo.volume=1;var vp=remoteVideo.play();if(vp&&vp.then)vp.then(function(){}).catch(function(){})}
-    if(hasAttachedStream(remoteAudio)){remoteAudio.muted=false;remoteAudio.volume=1;var ap=remoteAudio.play();if(ap&&ap.then)ap.then(function(){}).catch(function(){})}
+    if(hasAttachedStream(remoteAudio)){remoteAudio.muted=false;remoteAudio.volume=1;var ap=remoteAudio.play();if(ap&&ap.then)ap.then(function(){diagAudioEvent('REMOTE_AUDIO_PLAY_PROMISE_RESOLVED',{})}).catch(function(e){diagAudioEvent('REMOTE_AUDIO_PLAY_PROMISE_REJECTED',{name:e&&e.name||'Error',message:e&&e.message||String(e)})})}
 }
 document.body.addEventListener('touchstart',forcePlay,{passive:true});
 document.body.addEventListener('click',forcePlay);
@@ -630,9 +703,10 @@ function startStatsTelemetry(){
         try{
             pc.getStats().then(function(stats){
                 adaptVideoToNetwork(stats);
-                var inBytes=0,selectedPair=null,candidates={};
+                var inBytes=0,outAudioBytes=0,inAudioBytes=0,selectedPair=null,candidates={};
                 stats.forEach(function(r){
-                    if(r.type==='inbound-rtp'&&(r.kind==='audio'||r.mediaType==='audio'))inBytes=r.bytesReceived||0;
+                    if(r.type==='inbound-rtp'&&(r.kind==='audio'||r.mediaType==='audio')){inBytes=r.bytesReceived||0;inAudioBytes=r.bytesReceived||0;}
+                    if(r.type==='outbound-rtp'&&(r.kind==='audio'||r.mediaType==='audio'))outAudioBytes=r.bytesSent||0;
                     if(r.type==='local-candidate'||r.type==='remote-candidate'||r.type==='localcandidate'||r.type==='remotecandidate')candidates[r.id]=r;
                     if((r.type==='candidate-pair'||r.type==='googCandidatePair')&&(r.nominated||r.state==='succeeded'||r.googActiveConnection==='true'))if(!selectedPair||r.nominated)selectedPair=r;
                 });
@@ -644,6 +718,25 @@ function startStatsTelemetry(){
                     else if(lt||rt){txtRoute.innerText='⚡ P2P';txtRoute.style.color='#38bdf8'}
                 }
 
+                var nowAudio=Date.now();
+                if(_diagLastOutboundAudioBytes!==null&&outAudioBytes>_diagLastOutboundAudioBytes){
+                    _diagLastOutboundGrowthAt=nowAudio;
+                    if(_diagLastUserAudioActionAt&&_diagRtpActionLoggedAt!==_diagLastUserAudioActionAt&&nowAudio>=_diagLastUserAudioActionAt){
+                        diagAudioEvent('OUTBOUND_AUDIO_AFTER_ACTION',{action:_diagLastUserAudioActionLabel,delayMs:nowAudio-_diagLastUserAudioActionAt,bytesDelta:outAudioBytes-_diagLastOutboundAudioBytes,totalBytes:outAudioBytes});
+                        _diagRtpActionLoggedAt=_diagLastUserAudioActionAt;
+                    }
+                    if(!_diagAudioFlowStartedAt){_diagAudioFlowStartedAt=nowAudio;diagAudioEvent('OUTBOUND_AUDIO_RTP_STARTED',{bytesSent:outAudioBytes})}
+                    else if(_diagOutboundStalled){diagAudioEvent('OUTBOUND_AUDIO_RTP_RESUMED',{bytesDelta:outAudioBytes-_diagLastOutboundAudioBytes,totalBytes:outAudioBytes});_diagOutboundStalled=false;}
+                }else if(_diagLastOutboundAudioBytes!==null&&_diagAudioFlowStartedAt&&_diagLastOutboundGrowthAt&&nowAudio-_diagLastOutboundGrowthAt>5000&&!_diagOutboundStalled){
+                    diagAudioEvent('OUTBOUND_AUDIO_RTP_STALLED',{totalBytes:outAudioBytes,secondsSinceLastGrowth:((nowAudio-_diagLastOutboundGrowthAt)/1000).toFixed(1),track:localStream&&localStream.getAudioTracks?diagSafeTrack(localStream.getAudioTracks()[0]):null});_diagOutboundStalled=true;
+                }
+                if(_diagLastInboundAudioBytes!==null&&inAudioBytes>_diagLastInboundAudioBytes){
+                    _diagLastInboundGrowthAt=nowAudio;
+                    if(_diagInboundStalled){diagAudioEvent('INBOUND_AUDIO_RTP_RESUMED',{totalBytes:inAudioBytes});_diagInboundStalled=false;}
+                }else if(_diagLastInboundAudioBytes!==null&&_diagLastInboundGrowthAt&&nowAudio-_diagLastInboundGrowthAt>5000&&!_diagInboundStalled){
+                    diagAudioEvent('INBOUND_AUDIO_RTP_STALLED',{totalBytes:inAudioBytes,secondsSinceLastGrowth:((nowAudio-_diagLastInboundGrowthAt)/1000).toFixed(1)});_diagInboundStalled=true;
+                }
+                _diagLastOutboundAudioBytes=outAudioBytes;_diagLastInboundAudioBytes=inAudioBytes;
                 var localTrack=localStream&&localStream.getAudioTracks()[0],dotOut=$('dot-out'),txtOut=$('txt-out');
                 if(isMuted){dotOut.className='diag-dot warn';txtOut.innerText='Mic: Muted'}
                 else if(localTrack&&localTrack.readyState==='live'){dotOut.className='diag-dot ok';txtOut.innerText='Mic: Active'}
@@ -775,18 +868,28 @@ function recoverLateMicrophone(s){
 }
 
 function getUserMediaWithTimeout(constraints,ms){
-    var tMs=ms||(isLegacyDevice?12000:4000);
+    var tMs=ms||(isLegacyDevice?12000:4000),_gumStarted=Date.now();
+    _diagGumCount++;
+    diagReadMicPermission();
+    diagAudioEvent('GET_USER_MEDIA_REQUEST',{number:_diagGumCount,constraints:constraints,timeoutMs:tMs,permissionState:_diagPermissionState});
     _micPromptInProgress=true;
     return new Promise(function(resolve,reject){
         var done=false,request;
-        try{request=navigator.mediaDevices.getUserMedia(constraints)}catch(e){_micPromptInProgress=false;reject(e);return}
+        try{request=navigator.mediaDevices.getUserMedia(constraints)}catch(e){_micPromptInProgress=false;diagAudioEvent('GET_USER_MEDIA_THROW',{durationMs:Date.now()-_gumStarted,name:e.name||'Error',message:e.message||String(e)});reject(e);return}
         var t=setTimeout(function(){if(!done){done=true;_micPromptInProgress=false;var err=new Error('Media timeout');err.name='TimeoutError';reject(err)}},tMs);
         Promise.resolve(request).then(function(s){
             _micPromptInProgress=false;
+            var ats=s&&s.getAudioTracks?s.getAudioTracks():[];
+            _diagGumSuccessCount++;
+            diagAudioEvent('GET_USER_MEDIA_SUCCESS',{durationMs:Date.now()-_gumStarted,permissionState:_diagPermissionState,
+                tracks:ats.map(function(tr){return diagSafeTrack(tr)})});
+            ats.forEach(function(tr){diagWatchAudioTrack(tr,'getUserMedia')});
             if(done){recoverLateMicrophone(s);return}
             done=true;clearTimeout(t);resolve(s);
         }).catch(function(err){
             _micPromptInProgress=false;
+            if(err&&(err.name==='NotAllowedError'||err.name==='PermissionDeniedError'))_diagGumDeniedCount++;
+            diagAudioEvent('GET_USER_MEDIA_ERROR',{durationMs:Date.now()-_gumStarted,name:err.name||'Error',message:err.message||String(err),permissionState:_diagPermissionState});
             if(done)return;done=true;clearTimeout(t);reject(err);
         });
     });
@@ -818,10 +921,12 @@ function closeNoiseMenu(e){if(e&&e.target!==e.currentTarget)return;$('noise-over
 
 function selectNoiseMode(targetMode,isSilent){
     if(_unsupportedNoiseModes[targetMode])return;
+    diagMarkAudioAction('echo-filter:'+targetMode,{silent:!!isSilent});
+    diagAudioEvent('USER_ECHO_FILTER_SELECTED',{mode:targetMode,silent:!!isSilent,currentMicId:currentMicId?String(currentMicId).slice(0,10):'default'});
     if(!isSilent){_noiseModeManuallySelected=true;closeNoiseMenu()}
     if(_ncBusy||(!isSilent&&targetMode===noiseMode))return;_ncBusy=true;var ns=null,nt=null;
     getUserMediaWithTimeout({audio:getAudioConstraints(currentMicId,targetMode)},15000).then(function(s){
-        ns=s;nt=ns.getAudioTracks()[0];if(!verifyAudioTrackForMode(nt,targetMode)){var err=new Error('Unsupported');err.name='OverconstrainedError';throw err}
+        ns=s;nt=ns.getAudioTracks()[0];if(nt)diagWatchAudioTrack(nt,'echo-filter:'+targetMode);if(!verifyAudioTrackForMode(nt,targetMode)){var err=new Error('Unsupported');err.name='OverconstrainedError';throw err}
         return swapAudioStreamAndSender(ns,nt,!isMuted);
     }).then(function(){
         _micFallbackActive=false;noiseMode=targetMode;updateNoiseUI();_ncBusy=false;
@@ -1327,7 +1432,7 @@ updateSaverUI();
 
 function renderDeviceListHtml(mics){
     var chk='<svg class="check-icon" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>',h='<div class="device-item '+(!currentMicId||currentMicId==='default'?'active':'')+'" onclick="switchAudio(\'default\')"><span>Default</span>'+chk+'</div>',list=mics||[];
-    for(var i=0;i<list.length;i++){var d=list[i];if(!d.deviceId||d.deviceId==='default'||d.deviceId==='communications')continue;var l=d.label||('Microphone '+(i+1));if(strContains(l,'Speakerphone'))l='Speakerphone';if(strContains(l,'Earpiece'))l='Headset earpiece';h+='<div class="device-item '+(currentMicId===d.deviceId?'active':'')+'" onclick="switchAudio(\''+d.deviceId+'\')"><span>'+l+'</span>'+chk+'</div>'}
+    for(var i=0;i<list.length;i++){var d=list[i];if(!d.deviceId||d.deviceId==='default'||d.deviceId==='communications')continue;var l=d.label||('Microphone '+(i+1));if(strContains(l,'Speakerphone'))l='Speakerphone';if(strContains(l,'Earpiece'))l='Headset earpiece';h+='<div class="device-item '+((_selectedAudioRouteId===d.deviceId||(!_selectedAudioRouteId&&currentMicId===d.deviceId))?'active':'')+'" onclick="switchAudio(\''+d.deviceId+'\')"><span>'+l+'</span>'+chk+'</div>'}
     return h;
 }
 function refreshDeviceCache(){
@@ -1338,26 +1443,66 @@ function openDevices(){$('devices-overlay').classList.add('active');var c=$('dev
 function closeDevices(e){if(e&&e.target!==e.currentTarget)return;$('devices-overlay').classList.remove('active')}
 
 function switchAudio(id){
-    var ns=null,nt=null,targetId=(id==='default')?null:id;
-    currentMicId=targetId;
+    var ns=null,nt=null,targetId=(id==='default')?null:id,deviceLabel='Default';
+    for(var di=0;di<_cachedAudioInputs.length;di++)if(_cachedAudioInputs[di].deviceId===id){deviceLabel=_cachedAudioInputs[di].label||'Audio input '+(di+1);break}
+    var _deviceLabelLower=String(deviceLabel||'').toLowerCase();
+    var isRouteDevice=_deviceLabelLower.indexOf('earpiece')!==-1||_deviceLabelLower.indexOf('speakerphone')!==-1;
+    diagMarkAudioAction(isRouteDevice?'route:'+deviceLabel:'microphone:'+deviceLabel,{deviceId:targetId?String(targetId).slice(0,10):'default'});
+    diagAudioEvent('USER_AUDIO_DEVICE_SELECTED',{deviceLabel:deviceLabel,deviceId:targetId?String(targetId).slice(0,10):'default',type:isRouteDevice?'android-audio-route-pseudo-input':'microphone'});
     $('device-list-container').innerHTML=renderDeviceListHtml(_cachedAudioInputs);
     closeDevices();
 
+    /* Android/ColorOS may expose Earpiece/Speakerphone as pseudo audioinput devices.
+       Open and retain that route stream, but do NOT replace/stop the live call microphone. */
+    if(isRouteDevice){
+        getUserMediaWithTimeout({audio:getAudioConstraints(targetId,noiseMode)},12000).then(function(routeStream){
+            ns=routeStream;
+            var routeTracks=ns.getAudioTracks?ns.getAudioTracks():[];
+            nt=routeTracks[0]||null;
+            if(!nt||nt.readyState!=='live')throw new Error('Route device did not provide a live audio track');
+            routeTracks.forEach(function(tr){diagWatchAudioTrack(tr,'route-hold:'+deviceLabel)});
+            var previous=_audioRouteHoldStreams.slice();
+            _audioRouteHoldStreams.push(ns);
+            _selectedAudioRouteId=targetId;
+            _selectedAudioRouteLabel=deviceLabel;
+            diagAudioEvent('AUDIO_ROUTE_HOLD_STARTED',{deviceLabel:deviceLabel,track:diagSafeTrack(nt),activeMicTrack:localStream&&localStream.getAudioTracks?localStream.getAudioTracks().map(function(t){return diagSafeTrack(t)}):[]});
+            /* Keep prior route streams alive until call end: some Android builds reset
+               routing as soon as the previous route-capture stream is stopped. */
+            refreshDeviceCache().then(function(){});
+            forcePlay();
+            if(_callEverConnected)_restoreTimerDisplay();
+        }).catch(function(e){
+            diagAudioEvent('AUDIO_ROUTE_HOLD_FAILED',{deviceLabel:deviceLabel,name:e&&e.name||'Error',message:e&&e.message||String(e)});
+            if(ns){try{ns.getTracks().forEach(function(t){t.stop()})}catch(x){}}
+            setStatusMessage('Earpiece route unavailable','warn');
+        });
+        return;
+    }
+
+    currentMicId=targetId;
+    _selectedAudioRouteId=null;
+    _selectedAudioRouteLabel='Default output / selected microphone';
     getUserMediaWithTimeout({audio:getAudioConstraints(targetId,noiseMode)},10000)
-    .catch(function(){noiseMode='off';updateNoiseUI();return getUserMediaWithTimeout({audio:getAudioConstraints(targetId,'off')},10000)})
-    .then(function(s){ns=s;nt=s.getAudioTracks()[0];if(!nt||nt.readyState!=='live')throw new Error('No track');return swapAudioStreamAndSender(ns,nt,!isMuted)})
+    .catch(function(e){
+        diagAudioEvent('MIC_SWITCH_FILTER_FALLBACK',{name:e&&e.name||'Error',message:e&&e.message||String(e),fallback:'noiseMode off'});
+        noiseMode='off';updateNoiseUI();return getUserMediaWithTimeout({audio:getAudioConstraints(targetId,'off')},10000);
+    })
+    .then(function(s){ns=s;nt=s.getAudioTracks()[0];if(!nt||nt.readyState!=='live')throw new Error('No live microphone track');return swapAudioStreamAndSender(ns,nt,!isMuted)})
     .then(function(){
         _micFallbackActive=false;
+        diagAudioEvent('USER_MIC_SWITCH_COMPLETE',{deviceLabel:deviceLabel,track:diagSafeTrack(nt)});
         refreshDeviceCache().then(function(){
             if($('devices-overlay').classList.contains('active'))$('device-list-container').innerHTML=renderDeviceListHtml(_cachedAudioInputs);
         });
         forcePlay();
         if(_callEverConnected)_restoreTimerDisplay();
-    }).catch(function(){
+    }).catch(function(e){
+        diagAudioEvent('USER_MIC_SWITCH_FAILED',{deviceLabel:deviceLabel,name:e&&e.name||'Error',message:e&&e.message||String(e)});
         if(nt)try{nt.stop()}catch(e){}
         if(ns){var tr=ns.getTracks();for(var i=0;i<tr.length;i++)try{tr[i].stop()}catch(e){}}
     });
 }
+
 function toggleMic(){
     isMuted=!isMuted;
     if(localStream){
@@ -1435,6 +1580,8 @@ function endCall(byRemote){
     dataConn=null;_dataConnStartedAt=0;
     try{if(localStream){var tr=localStream.getTracks();for(var i=0;i<tr.length;i++){try{tr[i].onended=null;tr[i].onmute=null;tr[i].stop()}catch(x){}}}}catch(e){}
     localStream=null;
+    for(var rhs=0;rhs<_audioRouteHoldStreams.length;rhs++){try{_audioRouteHoldStreams[rhs].getTracks().forEach(function(t){diagAudioEvent('AUDIO_ROUTE_HOLD_STOPPED',{track:diagSafeTrack(t),reason:'call ended'});t.stop()})}catch(e){}}
+    _audioRouteHoldStreams=[];_selectedAudioRouteId=null;_selectedAudioRouteLabel='Default';
     /* Detach media elements so the ended call cannot retain old stream references. */
     try{if(localVideo){localVideo.pause();localVideo.srcObject=null}}catch(e){}
     try{if(remoteVideo){remoteVideo.pause();remoteVideo.srcObject=null}}catch(e){}
